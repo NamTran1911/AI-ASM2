@@ -15,11 +15,114 @@ const charts = {
 // ==================== INITIALIZATION ====================
 window.addEventListener("DOMContentLoaded", () => {
     initTheme();
+    initRippleEffect();
+    initAuthSpotlight();
     bindAuthEvents();
     bindAppEvents();
     checkHealth();
     restoreSession();
 });
+
+const prefersReducedMotion = () =>
+    window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function animateStagger(target, { y = 14, duration = 360, stepDelay = 45, scale = 1 } = {}) {
+    if (prefersReducedMotion()) return;
+    const elements = typeof target === "string" ? document.querySelectorAll(target) : target;
+    if (!elements || !elements.length) return;
+    Array.from(elements).forEach((el, idx) => {
+        if (!el || typeof el.animate !== "function") return;
+        el.animate(
+            [
+                { opacity: 0, transform: `translateY(${y}px) scale(${scale})` },
+                { opacity: 1, transform: "translateY(0) scale(1)" },
+            ],
+            {
+                duration,
+                delay: Math.min(idx * stepDelay, 360),
+                easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+                fill: "both",
+            }
+        );
+    });
+}
+
+function animateCounter(el, target, formatter = (v) => Math.round(v).toLocaleString("vi-VN"), duration = 650) {
+    if (!el) return;
+    const endVal = Number(target) || 0;
+    if (prefersReducedMotion()) {
+        el.textContent = formatter(endVal);
+        return;
+    }
+    if (el._animFrame) cancelAnimationFrame(el._animFrame);
+    const startTime = performance.now();
+    const step = (now) => {
+        const progress = Math.min((now - startTime) / duration, 1);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        el.textContent = formatter(endVal * eased);
+        if (progress < 1) {
+            el._animFrame = requestAnimationFrame(step);
+        } else {
+            el.textContent = formatter(endVal);
+            el._animFrame = null;
+        }
+    };
+    el._animFrame = requestAnimationFrame(step);
+}
+
+function initRippleEffect() {
+    document.addEventListener("pointerdown", (e) => {
+        if (prefersReducedMotion()) return;
+        const target = e.target.closest(".btn, .nav-item, .auth-tab, .subtab, .btn-chip");
+        if (!target || target.disabled) return;
+        const rect = target.getBoundingClientRect();
+        const size = Math.max(rect.width, rect.height);
+        const wave = document.createElement("span");
+        wave.className = "ripple-wave";
+        wave.style.width = `${size}px`;
+        wave.style.height = `${size}px`;
+        wave.style.left = `${e.clientX - rect.left - size / 2}px`;
+        wave.style.top = `${e.clientY - rect.top - size / 2}px`;
+        target.appendChild(wave);
+        wave.addEventListener("animationend", () => wave.remove(), { once: true });
+    });
+}
+
+function initAuthSpotlight() {
+    const panel = document.querySelector(".auth-brand-panel");
+    if (!panel || prefersReducedMotion()) return;
+    let rafId = null;
+    panel.addEventListener("mousemove", (e) => {
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(() => {
+            const rect = panel.getBoundingClientRect();
+            const x = ((e.clientX - rect.left) / rect.width) * 100;
+            const y = ((e.clientY - rect.top) / rect.height) * 100;
+            panel.style.background = `radial-gradient(circle at ${x}% ${y}%, rgba(255, 255, 255, 0.18), transparent 45%), linear-gradient(145deg, #c2410c 0%, #f97316 42%, #0284c7 82%, #16a34a 100%)`;
+        });
+    });
+    panel.addEventListener("mouseleave", () => {
+        if (rafId) cancelAnimationFrame(rafId);
+        panel.style.background = "";
+    });
+}
+
+function openModalAnimated(id) {
+    const modal = document.getElementById(id);
+    if (!modal) return;
+    modal.classList.add("active");
+    if (prefersReducedMotion()) return;
+    const box = modal.querySelector(".modal-box");
+    if (box && typeof box.animate === "function") {
+        box.animate(
+            [
+                { opacity: 0, transform: "translateY(12px) scale(0.96)" },
+                { opacity: 1, transform: "translateY(0) scale(1)" },
+            ],
+            { duration: 240, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "both" }
+        );
+    }
+}
 
 function initTheme() {
     const saved = localStorage.getItem("orderai_theme") || "light";
@@ -29,7 +132,9 @@ function initTheme() {
 
 function updateThemeIcon(theme) {
     const btn = document.getElementById("btn-theme-toggle");
-    if (btn) btn.textContent = theme === "dark" ? "☀️" : "🌙";
+    if (btn) {
+        btn.innerHTML = theme === "dark" ? '<i class="fa-solid fa-sun"></i>' : '<i class="fa-solid fa-moon"></i>';
+    }
 }
 
 function toggleTheme() {
@@ -42,6 +147,26 @@ function toggleTheme() {
 }
 
 // ==================== API HELPER ====================
+async function parseResponseData(res) {
+    const text = await res.text();
+    if (!text) return {};
+    try {
+        return JSON.parse(text);
+    } catch {
+        return { detail: text };
+    }
+}
+
+function extractErrorMessage(data, fallback = "Có lỗi xảy ra") {
+    if (!data) return fallback;
+    if (typeof data.detail === "string" && data.detail.trim()) return data.detail;
+    if (Array.isArray(data.detail) && data.detail.length) {
+        return data.detail.map((item) => item.msg || JSON.stringify(item)).join("; ");
+    }
+    if (typeof data.message === "string" && data.message.trim()) return data.message;
+    return fallback;
+}
+
 async function apiFetch(url, options = {}) {
     const headers = { ...(options.headers || {}) };
     if (authToken) {
@@ -57,12 +182,8 @@ async function apiFetch(url, options = {}) {
         throw new Error("Phiên đăng nhập hết hạn");
     }
     if (!res.ok) {
-        let msg = "Có lỗi xảy ra";
-        try {
-            const err = await res.json();
-            msg = err.detail || msg;
-        } catch {}
-        throw new Error(msg);
+        const err = await parseResponseData(res);
+        throw new Error(extractErrorMessage(err, `Lỗi ${res.status}`));
     }
     return res;
 }
@@ -74,8 +195,19 @@ function showToast(message, type = "info") {
     el.textContent = message;
     container.appendChild(el);
     setTimeout(() => {
-        el.remove();
-    }, 4000);
+        if (!prefersReducedMotion() && typeof el.animate === "function") {
+            const anim = el.animate(
+                [
+                    { opacity: 1, transform: "translateX(0)" },
+                    { opacity: 0, transform: "translateX(24px)" },
+                ],
+                { duration: 220, easing: "ease-in", fill: "forwards" }
+            );
+            anim.onfinish = () => el.remove();
+        } else {
+            el.remove();
+        }
+    }, 3800);
 }
 
 // ==================== AUTHENTICATION ====================
@@ -88,43 +220,53 @@ function bindAuthEvents() {
 
     document.getElementById("login-form").addEventListener("submit", async (e) => {
         e.preventDefault();
+        const form = e.currentTarget;
+        const submitBtn = form.querySelector('button[type="submit"]');
         const identifier = document.getElementById("login-identifier").value.trim();
         const password = document.getElementById("login-password").value;
+        if (submitBtn) submitBtn.disabled = true;
         try {
             const res = await fetch("/api/auth/login", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ identifier, password }),
             });
-            const data = await res.json();
-            if (!res.ok) throw new Error(data.detail || "Đăng nhập thất bại");
+            const data = await parseResponseData(res);
+            if (!res.ok) throw new Error(extractErrorMessage(data, "Đăng nhập thất bại"));
             onAuthSuccess(data);
             showToast(`Chào mừng ${data.user.full_name}!`, "success");
         } catch (err) {
             showToast(err.message, "error");
+        } finally {
+            if (submitBtn) submitBtn.disabled = false;
         }
     });
 
     document.getElementById("register-form").addEventListener("submit", async (e) => {
         e.preventDefault();
+        const form = e.currentTarget;
+        const submitBtn = form.querySelector('button[type="submit"]');
         const payload = {
             full_name: document.getElementById("reg-fullname").value.trim(),
             username: document.getElementById("reg-username").value.trim(),
             email: document.getElementById("reg-email").value.trim(),
             password: document.getElementById("reg-password").value,
         };
+        if (submitBtn) submitBtn.disabled = true;
         try {
             const res = await fetch("/api/auth/register", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(payload),
             });
-            const data = await res.json();
-            if (!res.ok) throw new Error(data.detail || "Đăng ký thất bại");
+            const data = await parseResponseData(res);
+            if (!res.ok) throw new Error(extractErrorMessage(data, "Đăng ký thất bại"));
             onAuthSuccess(data);
             showToast("Đăng ký tài khoản thành công!", "success");
         } catch (err) {
             showToast(err.message, "error");
+        } finally {
+            if (submitBtn) submitBtn.disabled = false;
         }
     });
 
@@ -137,8 +279,8 @@ function bindAuthEvents() {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ email }),
             });
-            const data = await res.json();
-            if (!res.ok) throw new Error(data.detail || "Không thể gửi yêu cầu");
+            const data = await parseResponseData(res);
+            if (!res.ok) throw new Error(extractErrorMessage(data, "Không thể gửi yêu cầu"));
 
             const banner = document.getElementById("demo-otp-banner");
             banner.style.display = "block";
@@ -168,8 +310,8 @@ function bindAuthEvents() {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(payload),
             });
-            const data = await res.json();
-            if (!res.ok) throw new Error(data.detail || "Đặt lại mật khẩu thất bại");
+            const data = await parseResponseData(res);
+            if (!res.ok) throw new Error(extractErrorMessage(data, "Đặt lại mật khẩu thất bại"));
 
             showToast(data.message, "success");
             document.getElementById("forgot-step1").reset();
@@ -188,9 +330,14 @@ function switchAuthTab(tabName) {
     document.querySelectorAll(".auth-tab").forEach((b) => {
         b.classList.toggle("active", b.dataset.authTab === tabName);
     });
-    document.getElementById("login-form").classList.toggle("active", tabName === "login");
-    document.getElementById("register-form").classList.toggle("active", tabName === "register");
-    document.getElementById("forgot-form-wrap").classList.toggle("active", tabName === "forgot");
+    const loginForm = document.getElementById("login-form");
+    const regForm = document.getElementById("register-form");
+    const forgotWrap = document.getElementById("forgot-form-wrap");
+    loginForm.classList.toggle("active", tabName === "login");
+    regForm.classList.toggle("active", tabName === "register");
+    forgotWrap.classList.toggle("active", tabName === "forgot");
+    const activeEl = tabName === "login" ? loginForm : tabName === "register" ? regForm : forgotWrap;
+    animateStagger([activeEl], { y: 10, duration: 240 });
 }
 
 function fillDemoLogin(username, password) {
@@ -274,6 +421,7 @@ function bindAppEvents() {
             document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${tab}`));
             document.getElementById("page-title").textContent = tabTitles[tab] || "OrderAI";
             document.getElementById("sidebar").classList.remove("open");
+            animateStagger([document.getElementById(`tab-${tab}`)], { y: 10, duration: 260 });
 
             if (tab === "dashboard") loadAnalytics();
             if (tab === "orders") loadOrders(currentPage);
@@ -287,6 +435,7 @@ function bindAppEvents() {
             const sub = btn.dataset.aiTab;
             document.querySelectorAll(".subtab").forEach((b) => b.classList.toggle("active", b === btn));
             document.querySelectorAll(".ai-pane").forEach((p) => p.classList.toggle("active", p.id === `ai-pane-${sub}`));
+            animateStagger([document.getElementById(`ai-pane-${sub}`)], { y: 10, duration: 240 });
         });
     });
 
@@ -330,7 +479,7 @@ function bindAppEvents() {
     document.getElementById("btn-open-create").addEventListener("click", () => {
         document.getElementById("order-form").reset();
         document.getElementById("predict-result").style.display = "none";
-        document.getElementById("create-modal").classList.add("active");
+        openModalAnimated("create-modal");
     });
     document.getElementById("btn-predict").addEventListener("click", predictInCreateModal);
     document.getElementById("order-form").addEventListener("submit", createOrder);
@@ -384,15 +533,16 @@ async function loadAnalytics() {
 }
 
 function renderKpis(kpis) {
-    document.getElementById("kpi-total").textContent = kpis.total_orders.toLocaleString("vi-VN");
+    animateCounter(document.getElementById("kpi-total"), kpis.total_orders);
     document.getElementById("kpi-avg-res").textContent = `Thời gian xử lý TB: ${kpis.avg_resolution_hours} giờ`;
-    document.getElementById("kpi-high").textContent = kpis.high_count.toLocaleString("vi-VN");
+    animateCounter(document.getElementById("kpi-high"), kpis.high_count);
     document.getElementById("kpi-high-rate").textContent = `${kpis.high_rate}% tổng đơn`;
-    document.getElementById("kpi-completion-rate").textContent = `${kpis.completion_rate}%`;
+    animateCounter(document.getElementById("kpi-completion-rate"), kpis.completion_rate, (v) => `${v.toFixed(1).replace(/\.0$/, "")}%`);
     document.getElementById("kpi-completed").textContent = `${kpis.completed_count.toLocaleString("vi-VN")} đơn đã hoàn thành`;
-    document.getElementById("kpi-active").textContent = kpis.active_count.toLocaleString("vi-VN");
+    animateCounter(document.getElementById("kpi-active"), kpis.active_count);
     document.getElementById("kpi-cancelled").textContent = `${kpis.cancelled_count.toLocaleString("vi-VN")} đơn đã hủy`;
-    document.getElementById("kpi-emails").textContent = kpis.total_emails_sent.toLocaleString("vi-VN");
+    animateCounter(document.getElementById("kpi-emails"), kpis.total_emails_sent);
+    animateStagger("#tab-dashboard .kpi-card", { y: 12, stepDelay: 55, scale: 0.98 });
 }
 
 function renderCharts(data) {
@@ -417,24 +567,24 @@ function renderCharts(data) {
                 {
                     label: "High",
                     data: tl.map((t) => t.High),
-                    borderColor: "#ef4444",
-                    backgroundColor: "rgba(239, 68, 68, 0.12)",
+                    borderColor: "#f97316",
+                    backgroundColor: "rgba(249, 115, 22, 0.14)",
                     fill: true,
                     tension: 0.35,
                 },
                 {
                     label: "Medium",
                     data: tl.map((t) => t.Medium),
-                    borderColor: "#f59e0b",
-                    backgroundColor: "rgba(245, 158, 11, 0.1)",
+                    borderColor: "#0284c7",
+                    backgroundColor: "rgba(2, 132, 199, 0.11)",
                     fill: true,
                     tension: 0.35,
                 },
                 {
                     label: "Low",
                     data: tl.map((t) => t.Low),
-                    borderColor: "#0ea5e9",
-                    backgroundColor: "rgba(14, 165, 233, 0.1)",
+                    borderColor: "#16a34a",
+                    backgroundColor: "rgba(22, 163, 74, 0.11)",
                     fill: true,
                     tension: 0.35,
                 },
@@ -460,7 +610,7 @@ function renderCharts(data) {
             datasets: [
                 {
                     data: [pd.High, pd.Medium, pd.Low],
-                    backgroundColor: ["#ef4444", "#f59e0b", "#0ea5e9"],
+                    backgroundColor: ["#f97316", "#0284c7", "#16a34a"],
                     borderWidth: 0,
                 },
             ],
@@ -481,9 +631,9 @@ function renderCharts(data) {
         data: {
             labels: statuses,
             datasets: [
-                { label: "High", data: statuses.map((s) => sbp[s]?.High || 0), backgroundColor: "#ef4444" },
-                { label: "Medium", data: statuses.map((s) => sbp[s]?.Medium || 0), backgroundColor: "#f59e0b" },
-                { label: "Low", data: statuses.map((s) => sbp[s]?.Low || 0), backgroundColor: "#0ea5e9" },
+                { label: "High", data: statuses.map((s) => sbp[s]?.High || 0), backgroundColor: "#f97316" },
+                { label: "Medium", data: statuses.map((s) => sbp[s]?.Medium || 0), backgroundColor: "#0284c7" },
+                { label: "Low", data: statuses.map((s) => sbp[s]?.Low || 0), backgroundColor: "#16a34a" },
             ],
         },
         options: {
@@ -507,7 +657,7 @@ function renderCharts(data) {
                 {
                     label: "Số lượng đơn",
                     data: cats.map((c) => c.count),
-                    backgroundColor: "#6366f1",
+                    backgroundColor: "#f97316",
                     borderRadius: 6,
                 },
             ],
@@ -523,6 +673,7 @@ function renderCharts(data) {
             },
         },
     });
+    animateStagger("#tab-dashboard .chart-card", { y: 14, stepDelay: 70 });
 }
 
 // ==================== TAB 2: ORDERS MANAGEMENT ====================
@@ -592,6 +743,7 @@ async function loadOrders(page = 1) {
         `
             )
             .join("");
+        animateStagger("#orders-tbody tr", { y: 8, duration: 220, stepDelay: 22 });
     } catch (err) {
         showToast(err.message, "error");
     }
@@ -674,7 +826,7 @@ async function openEdit(orderId) {
         document.getElementById("edit-desc").value = o.product_description;
         document.getElementById("edit-priority").value = o.priority;
         document.getElementById("edit-status").value = o.status;
-        document.getElementById("edit-modal").classList.add("active");
+        openModalAnimated("edit-modal");
     } catch (err) {
         showToast(err.message, "error");
     }
@@ -720,7 +872,7 @@ async function openOrderDetail(orderId) {
     document.getElementById("detail-modal-title").textContent = `Chi tiết đơn hàng #${orderId} & Phân tích AI`;
     const body = document.getElementById("detail-modal-body");
     body.innerHTML = "<p class='muted'>Đang phân tích dữ liệu đơn hàng...</p>";
-    document.getElementById("detail-modal").classList.add("active");
+    openModalAnimated("detail-modal");
 
     try {
         const [orderRes, recRes, logsRes] = await Promise.all([
@@ -977,7 +1129,7 @@ async function loadModelEvaluation() {
 async function retrainModel() {
     const btn = document.getElementById("btn-retrain-model");
     btn.disabled = true;
-    btn.textContent = "Đang huấn luyện...";
+    btn.innerHTML = '<i class="fa-solid fa-arrows-rotate fa-spin"></i> Đang huấn luyện...';
     try {
         const res = await apiFetch("/api/ml/retrain", { method: "POST" });
         const data = await res.json();
@@ -987,7 +1139,7 @@ async function retrainModel() {
         showToast(err.message, "error");
     } finally {
         btn.disabled = false;
-        btn.textContent = "🔄 Huấn luyện lại Model";
+        btn.innerHTML = '<i class="fa-solid fa-arrows-rotate"></i> Huấn luyện lại Model';
     }
 }
 
@@ -1073,6 +1225,7 @@ async function loadAllLogs() {
             </div>`
             )
             .join("");
+        animateStagger("#all-logs-list .log-card", { y: 12, duration: 280, stepDelay: 35 });
     } catch (err) {
         showToast(err.message, "error");
     }

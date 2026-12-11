@@ -48,7 +48,9 @@
    uvicorn app.main:app --reload --port 8000
    ```
 
-   Mở trình duyệt tại `http://localhost:8000` (hoặc `http://localhost:8000/docs` để xem Swagger API).
+   FastAPI phục vụ cả giao diện web lẫn API xác thực. Mở `http://127.0.0.1:8000` (hoặc `http://127.0.0.1:8000/docs` để xem Swagger API); không mở `templates/index.html` trực tiếp hoặc dùng Live Server vì các request `/api/...` cần được gửi tới cùng server FastAPI.
+
+   Kiểm tra server trước khi đăng nhập tại `http://127.0.0.1:8000/api/health`. Nếu không mở được địa chỉ này, hãy xác nhận lệnh `uvicorn` vẫn đang chạy và dùng đúng cổng `8000`. Không cần deploy lên Vercel để chạy local.
 
 5. Chạy test:
 

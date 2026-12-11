@@ -1,5 +1,6 @@
 import os
 import re
+import tempfile
 from datetime import datetime
 from typing import Dict, List, Optional
 
@@ -22,15 +23,20 @@ from sklearn.model_selection import train_test_split
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VEC_PATH = os.path.join(BASE_DIR, "models", "vectorizer.pkl")
 MODEL_PATH = os.path.join(BASE_DIR, "models", "model.pkl")
+RUNTIME_MODEL_DIR = os.path.join(tempfile.gettempdir(), "orderai_data", "models")
 TRAIN_DATASET_PATH = os.path.join(BASE_DIR, "ml_training", "orders_dataset.csv")
 
 PRIORITY_LABELS = ["High", "Medium", "Low"]
 
 
 def load_artifacts():
+    runtime_vec = os.path.join(RUNTIME_MODEL_DIR, "vectorizer.pkl")
+    runtime_clf = os.path.join(RUNTIME_MODEL_DIR, "model.pkl")
+    vec_src = runtime_vec if os.path.exists(runtime_vec) else VEC_PATH
+    clf_src = runtime_clf if os.path.exists(runtime_clf) else MODEL_PATH
     try:
-        vec = joblib.load(VEC_PATH)
-        clf = joblib.load(MODEL_PATH)
+        vec = joblib.load(vec_src)
+        clf = joblib.load(clf_src)
         return vec, clf
     except Exception as e:
         print(f"Không thể load model .pkl (sẽ dùng dự đoán từ khóa cơ bản): {e}")
@@ -247,9 +253,16 @@ def retrain_model(include_live_orders: bool = False, live_orders: Optional[List[
     new_model = LogisticRegression(max_iter=1000, random_state=42)
     new_model.fit(X_train_vec, y_train)
 
-    os.makedirs(os.path.dirname(MODEL_PATH), exist_ok=True)
-    joblib.dump(new_vec, VEC_PATH)
-    joblib.dump(new_model, MODEL_PATH)
+    is_serverless = bool(os.getenv("VERCEL") or os.getenv("VERCEL_ENV") or os.getenv("AWS_LAMBDA_FUNCTION_NAME"))
+    target_dir = RUNTIME_MODEL_DIR if is_serverless else os.path.dirname(MODEL_PATH)
+    try:
+        os.makedirs(target_dir, exist_ok=True)
+        joblib.dump(new_vec, os.path.join(target_dir, "vectorizer.pkl"))
+        joblib.dump(new_model, os.path.join(target_dir, "model.pkl"))
+    except OSError:
+        os.makedirs(RUNTIME_MODEL_DIR, exist_ok=True)
+        joblib.dump(new_vec, os.path.join(RUNTIME_MODEL_DIR, "vectorizer.pkl"))
+        joblib.dump(new_model, os.path.join(RUNTIME_MODEL_DIR, "model.pkl"))
 
     vectorizer = new_vec
     model = new_model

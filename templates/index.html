@@ -4,9 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>OrderAI — Hệ thống Quản lý & Phân tích Đơn hàng Thông minh</title>
+    <link rel="icon" type="image/x-icon" href="/static/logo.ico">
+    <link rel="shortcut icon" type="image/x-icon" href="/static/logo.ico">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
     <link rel="stylesheet" href="/static/css/style.css">
 </head>
@@ -19,7 +22,7 @@
         <div class="auth-wrapper">
             <div class="auth-brand-panel">
                 <div class="brand-logo">
-                    <span class="logo-icon">AI</span>
+                    <img src="/static/logo.ico" alt="OrderAI Logo" class="logo-icon logo-img">
                     <div>
                         <h1>OrderAI</h1>
                         <p>Smart Order Operations</p>
@@ -29,16 +32,23 @@
                     <h2>Quản lý, Phân tích & Dự đoán Đơn hàng bằng AI</h2>
                     <p>Nền tảng vận hành đơn hàng hiện đại tích hợp Machine Learning (TF-IDF + Logistic Regression), hệ thống gợi ý thông minh và biểu đồ phân tích thời gian thực.</p>
                     <ul class="feature-list">
-                        <li>✓ Phân loại độ ưu tiên & giải thích từ khóa tự động</li>
-                        <li>✓ Thống kê KPI & biểu đồ xu hướng đa chiều</li>
-                        <li>✓ Đánh giá mô hình (Confusion Matrix, F1) & Huấn luyện lại</li>
-                        <li>✓ Gợi ý xử lý SLA & tìm đơn hàng tương tự</li>
+                        <li><i class="fa-solid fa-circle-check"></i> Phân loại độ ưu tiên & giải thích từ khóa tự động</li>
+                        <li><i class="fa-solid fa-circle-check"></i> Thống kê KPI & biểu đồ xu hướng đa chiều</li>
+                        <li><i class="fa-solid fa-circle-check"></i> Đánh giá mô hình (Confusion Matrix, F1) & Huấn luyện lại</li>
+                        <li><i class="fa-solid fa-circle-check"></i> Gợi ý xử lý SLA & tìm đơn hàng tương tự</li>
                     </ul>
                 </div>
                 <div class="auth-footer-note">Giai đoạn 2 • FastAPI + Scikit-Learn + Chart.js</div>
             </div>
 
             <div class="auth-form-panel">
+                <div class="brand-logo compact mobile-brand">
+                    <img src="/static/logo.ico" alt="OrderAI Logo" class="logo-icon logo-img">
+                    <div>
+                        <div class="brand-title">OrderAI</div>
+                        <div class="brand-sub">Smart Order Operations</div>
+                    </div>
+                </div>
                 <div class="auth-tabs">
                     <button type="button" class="auth-tab active" data-auth-tab="login">Đăng nhập</button>
                     <button type="button" class="auth-tab" data-auth-tab="register">Đăng ký</button>
@@ -74,7 +84,7 @@
 
                     <div class="form-group">
                         <label for="reg-fullname">Họ và tên</label>
-                        <input type="text" id="reg-fullname" required placeholder="Nguyễn Văn A">
+                        <input type="text" id="reg-fullname" required minlength="2" placeholder="Nguyễn Văn A">
                     </div>
                     <div class="form-row">
                         <div class="form-group">
@@ -130,7 +140,7 @@
         <aside class="sidebar" id="sidebar">
             <div class="sidebar-header">
                 <div class="brand-logo compact">
-                    <span class="logo-icon">AI</span>
+                    <img src="/static/logo.ico" alt="OrderAI Logo" class="logo-icon logo-img">
                     <div>
                         <div class="brand-title">OrderAI</div>
                         <div class="brand-sub">Stage 2 Platform</div>
@@ -140,19 +150,19 @@
 
             <nav class="sidebar-nav">
                 <button class="nav-item active" data-tab="dashboard">
-                    <span class="nav-icon">📊</span>
+                    <span class="nav-icon"><i class="fa-solid fa-chart-pie"></i></span>
                     <span>Thống kê & Biểu đồ</span>
                 </button>
                 <button class="nav-item" data-tab="orders">
-                    <span class="nav-icon">📦</span>
+                    <span class="nav-icon"><i class="fa-solid fa-boxes-stacked"></i></span>
                     <span>Quản lý Đơn hàng</span>
                 </button>
                 <button class="nav-item" data-tab="ai-lab">
-                    <span class="nav-icon">🧠</span>
+                    <span class="nav-icon"><i class="fa-solid fa-brain"></i></span>
                     <span>AI Lab (Dự đoán & Gợi ý)</span>
                 </button>
                 <button class="nav-item" data-tab="logs">
-                    <span class="nav-icon">✉️</span>
+                    <span class="nav-icon"><i class="fa-solid fa-envelope-open-text"></i></span>
                     <span>Nhật ký Email AI</span>
                 </button>
             </nav>
@@ -165,7 +175,7 @@
                         <div class="user-role" id="user-role-badge">admin</div>
                     </div>
                 </div>
-                <button id="btn-logout" class="btn btn-outline btn-sm btn-block" style="margin-top:10px;">Đăng xuất</button>
+                <button id="btn-logout" class="btn btn-outline btn-sm btn-block" style="margin-top:10px;"><i class="fa-solid fa-right-from-bracket"></i> Đăng xuất</button>
             </div>
         </aside>
 
@@ -173,12 +183,12 @@
         <div class="main-area">
             <header class="topbar">
                 <div class="topbar-left">
-                    <button id="btn-mobile-menu" class="btn-icon mobile-only" title="Menu">☰</button>
+                    <button id="btn-mobile-menu" class="btn-icon mobile-only" title="Menu"><i class="fa-solid fa-bars"></i></button>
                     <h2 id="page-title">Thống kê & Biểu đồ</h2>
                 </div>
                 <div class="topbar-right">
                     <span id="api-status" class="status-pill">Đang kiểm tra...</span>
-                    <button id="btn-theme-toggle" class="btn-icon" title="Đổi giao diện Sáng/Tối">🌙</button>
+                    <button id="btn-theme-toggle" class="btn-icon" title="Đổi giao diện Sáng/Tối"><i class="fa-solid fa-moon"></i></button>
                 </div>
             </header>
 
@@ -293,8 +303,8 @@
                             <h3>Danh sách đơn hàng (<span id="order-count">0</span>)</h3>
                         </div>
                         <div class="toolbar-right">
-                            <button type="button" id="btn-export-csv" class="btn btn-outline">⬇ Xuất CSV</button>
-                            <button type="button" id="btn-open-create" class="btn btn-primary">+ Tạo đơn hàng mới</button>
+                            <button type="button" id="btn-export-csv" class="btn btn-outline"><i class="fa-solid fa-file-arrow-down"></i> Xuất CSV</button>
+                            <button type="button" id="btn-open-create" class="btn btn-primary"><i class="fa-solid fa-plus"></i> Tạo đơn hàng mới</button>
                         </div>
                     </div>
 
@@ -440,8 +450,8 @@
                                         <option value="full_train_dataset">Toàn bộ tập train (orders_dataset.csv)</option>
                                         <option value="live_orders">Dữ liệu thực tế (orders_test_1000.csv)</option>
                                     </select>
-                                    <button type="button" id="btn-run-eval" class="btn btn-outline">Đánh giá lại</button>
-                                    <button type="button" id="btn-retrain-model" class="btn btn-primary">🔄 Huấn luyện lại Model</button>
+                                    <button type="button" id="btn-run-eval" class="btn btn-outline"><i class="fa-solid fa-chart-line"></i> Đánh giá lại</button>
+                                    <button type="button" id="btn-retrain-model" class="btn btn-primary"><i class="fa-solid fa-arrows-rotate"></i> Huấn luyện lại Model</button>
                                 </div>
                             </div>
 
@@ -491,7 +501,7 @@
                 <section id="tab-logs" class="tab-panel">
                     <div class="toolbar-row">
                         <h3>Nhật ký Email AI đã tự động soạn (<span id="logs-count">0</span>)</h3>
-                        <button type="button" id="btn-refresh-logs" class="btn btn-outline">Tải lại</button>
+                        <button type="button" id="btn-refresh-logs" class="btn btn-outline"><i class="fa-solid fa-rotate-right"></i> Tải lại</button>
                     </div>
                     <div id="all-logs-list" class="logs-grid"></div>
                 </section>
@@ -517,7 +527,7 @@
                     <div class="form-group">
                         <div class="label-row">
                             <label for="product_description">Mô tả sản phẩm & Yêu cầu giao hàng *</label>
-                            <button type="button" id="btn-predict" class="btn btn-outline btn-sm">✨ Dự đoán AI</button>
+                            <button type="button" id="btn-predict" class="btn btn-outline btn-sm"><i class="fa-solid fa-wand-magic-sparkles"></i> Dự đoán AI</button>
                         </div>
                         <textarea id="product_description" rows="3" required placeholder="Ví dụ: Giao hỏa tốc 2h laptop Dell XPS 15, khách cần gấp..."></textarea>
                         <div id="predict-result" class="predict-info" style="display:none;"></div>
@@ -606,7 +616,7 @@
             </div>
             <div id="detail-modal-body" class="modal-body">Đang tải...</div>
             <div class="modal-footer">
-                <button type="button" id="btn-detail-resend" class="btn btn-outline">✉️ Soạn lại Email AI</button>
+                <button type="button" id="btn-detail-resend" class="btn btn-outline"><i class="fa-solid fa-paper-plane"></i> Soạn lại Email AI</button>
                 <button type="button" class="btn btn-secondary" onclick="closeModal('detail-modal')">Đóng</button>
             </div>
         </div>

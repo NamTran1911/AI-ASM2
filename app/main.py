@@ -8,7 +8,7 @@ import time
 from typing import List, Optional
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -40,7 +40,22 @@ templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "templates"))
 
 @app.on_event("startup")
 def on_startup():
-    database.ensure_default_users()
+    try:
+        database.ensure_default_users()
+    except Exception as exc:
+        logging.warning("Không thể khởi tạo users mặc định khi startup: %s", exc)
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+@app.get("/logo.ico", include_in_schema=False)
+async def favicon():
+    for candidate in (
+        os.path.join(BASE_DIR, "static", "logo.ico"),
+        os.path.join(BASE_DIR, "logo.ico"),
+    ):
+        if os.path.exists(candidate):
+            return FileResponse(candidate, media_type="image/x-icon")
+    raise HTTPException(status_code=404, detail="Logo not found")
 
 
 @app.get("/")
@@ -89,15 +104,26 @@ async def login(data: LoginRequest, response: Response):
 
 @app.post("/api/auth/register", status_code=201)
 async def register(data: RegisterRequest, response: Response):
-    if database.get_user_by_identifier(data.username):
+    username = data.username.strip()
+    email = data.email.strip().lower()
+    full_name = data.full_name.strip()
+
+    if len(username) < 3:
+        raise HTTPException(status_code=400, detail="Tên đăng nhập phải có ít nhất 3 ký tự")
+    if len(full_name) < 2:
+        raise HTTPException(status_code=400, detail="Họ và tên phải có ít nhất 2 ký tự")
+    if "@" not in email or len(email) < 5:
+        raise HTTPException(status_code=400, detail="Email không hợp lệ")
+
+    if database.get_user_by_identifier(username):
         raise HTTPException(status_code=400, detail="Tên đăng nhập đã tồn tại")
-    if database.get_user_by_email(data.email):
+    if database.get_user_by_email(email):
         raise HTTPException(status_code=400, detail="Email đã được sử dụng")
 
     user = database.create_user(
-        username=data.username,
-        email=data.email,
-        full_name=data.full_name,
+        username=username,
+        email=email,
+        full_name=full_name,
         password_hash=auth.hash_password(data.password),
         role="staff",
     )

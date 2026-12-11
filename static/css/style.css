@@ -1,20 +1,22 @@
 :root {
-    --bg: #f1f5f9;
+    --bg: #f8fafc;
     --surface: #ffffff;
-    --surface-2: #f8fafc;
+    --surface-2: #f1f5f9;
     --border: #e2e8f0;
     --text: #0f172a;
     --text-muted: #64748b;
-    --primary: #4f46e5;
-    --primary-hover: #4338ca;
-    --primary-soft: #eef2ff;
+    --primary: #f97316;
+    --primary-hover: #ea580c;
+    --primary-soft: #fff7ed;
+    --secondary-blue: #0284c7;
+    --secondary-green: #16a34a;
     --danger: #ef4444;
     --danger-soft: #fee2e2;
-    --success: #10b981;
-    --success-soft: #d1fae5;
+    --success: #16a34a;
+    --success-soft: #dcfce7;
     --warning: #f59e0b;
     --warning-soft: #fef3c7;
-    --info: #0ea5e9;
+    --info: #0284c7;
     --info-soft: #e0f2fe;
     --shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
     --shadow-lg: 0 10px 25px rgba(15, 23, 42, 0.12);
@@ -28,9 +30,11 @@
     --border: #263248;
     --text: #f1f5f9;
     --text-muted: #94a3b8;
-    --primary: #6366f1;
-    --primary-hover: #818cf8;
-    --primary-soft: rgba(99, 102, 241, 0.16);
+    --primary: #fb923c;
+    --primary-hover: #f97316;
+    --primary-soft: rgba(249, 115, 22, 0.18);
+    --secondary-blue: #38bdf8;
+    --secondary-green: #34d399;
     --danger: #f87171;
     --danger-soft: rgba(239, 68, 68, 0.18);
     --success: #34d399;
@@ -93,6 +97,8 @@ body {
 
 /* ==================== BUTTONS & INPUTS ==================== */
 .btn {
+    position: relative;
+    overflow: hidden;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -104,15 +110,16 @@ body {
     font-weight: 600;
     cursor: pointer;
     font-family: inherit;
-    transition: all 0.15s ease;
+    transition: transform 0.15s ease, background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
+.btn:active:not(:disabled) { transform: scale(0.98); }
 .btn:disabled { opacity: 0.6; cursor: not-allowed; }
 .btn-sm { padding: 6px 11px; font-size: 12px; }
 .btn-block { width: 100%; }
 
-.btn-primary { background: var(--primary); color: #fff; }
-.btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+.btn-primary { background: var(--primary); color: #fff; box-shadow: 0 2px 8px rgba(249, 115, 22, 0.28); }
+.btn-primary:hover:not(:disabled) { background: var(--primary-hover); transform: translateY(-1px); box-shadow: 0 4px 12px rgba(249, 115, 22, 0.36); }
 
 .btn-secondary { background: var(--surface-2); color: var(--text); border-color: var(--border); }
 .btn-secondary:hover { background: var(--border); }
@@ -179,8 +186,9 @@ input:focus, select:focus, textarea:focus {
     align-items: center;
     justify-content: center;
     padding: 24px;
-    background: radial-gradient(circle at top left, rgba(79, 70, 229, 0.15), transparent 45%),
-                radial-gradient(circle at bottom right, rgba(14, 165, 233, 0.12), transparent 45%),
+    background: radial-gradient(circle at top left, rgba(249, 115, 22, 0.18), transparent 45%),
+                radial-gradient(circle at bottom right, rgba(2, 132, 199, 0.14), transparent 45%),
+                radial-gradient(circle at top right, rgba(22, 163, 74, 0.1), transparent 40%),
                 var(--bg);
 }
 
@@ -197,20 +205,22 @@ input:focus, select:focus, textarea:focus {
 }
 
 .auth-brand-panel {
-    background: linear-gradient(145deg, #312e81 0%, #4f46e5 55%, #0284c7 100%);
+    background: linear-gradient(145deg, #c2410c 0%, #f97316 42%, #0284c7 82%, #16a34a 100%);
     color: #fff;
     padding: 36px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
+    position: relative;
+    overflow: hidden;
 }
 
 .brand-logo { display: flex; align-items: center; gap: 12px; }
 .logo-icon {
-    width: 42px;
-    height: 42px;
+    width: 44px;
+    height: 44px;
     border-radius: 10px;
-    background: rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.16);
     backdrop-filter: blur(8px);
     display: inline-flex;
     align-items: center;
@@ -218,15 +228,28 @@ input:focus, select:focus, textarea:focus {
     font-weight: 800;
     font-size: 16px;
     color: #fff;
+    flex-shrink: 0;
 }
-.brand-logo.compact .logo-icon { background: var(--primary); width: 36px; height: 36px; font-size: 14px; }
+.logo-icon.logo-img {
+    object-fit: contain;
+    display: block;
+    padding: 3px;
+}
+.brand-logo.compact .logo-icon { width: 38px; height: 38px; font-size: 14px; }
+.brand-logo.compact .logo-icon.logo-img {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+}
+.mobile-brand { display: none; margin-bottom: 18px; }
 .brand-logo h1 { font-size: 20px; font-weight: 800; }
 .brand-logo p { font-size: 12px; opacity: 0.85; }
 
 .auth-hero { margin: 28px 0; }
 .auth-hero h2 { font-size: 24px; line-height: 1.3; margin-bottom: 12px; }
 .auth-hero p { font-size: 13.5px; opacity: 0.9; margin-bottom: 18px; }
-.feature-list { list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 13px; opacity: 0.95; }
+.feature-list { list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 13px; opacity: 0.96; }
+.feature-list li { display: flex; align-items: center; gap: 9px; }
+.feature-list i { color: #bbf7d0; font-size: 14px; }
 .auth-footer-note { font-size: 12px; opacity: 0.75; }
 
 .auth-form-panel { padding: 36px; }
@@ -298,6 +321,8 @@ input:focus, select:focus, textarea:focus {
 
 .sidebar-nav { display: flex; flex-direction: column; gap: 6px; flex: 1; }
 .nav-item {
+    position: relative;
+    overflow: hidden;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -311,7 +336,14 @@ input:focus, select:focus, textarea:focus {
     cursor: pointer;
     text-align: left;
     font-family: inherit;
-    transition: all 0.15s;
+    transition: all 0.18s ease;
+}
+.nav-icon {
+    width: 18px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
 }
 .nav-item:hover { background: var(--surface-2); color: var(--text); }
 .nav-item.active { background: var(--primary-soft); color: var(--primary); }
@@ -400,6 +432,11 @@ input:focus, select:focus, textarea:focus {
     border-radius: var(--radius);
     padding: 16px;
     box-shadow: var(--shadow);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.kpi-card:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--shadow-lg);
 }
 .kpi-card.accent-red { border-top-color: var(--danger); }
 .kpi-card.accent-green { border-top-color: var(--success); }
@@ -592,6 +629,7 @@ tbody tr:hover { background: var(--surface-2); }
 @media (max-width: 960px) {
     .auth-wrapper { grid-template-columns: 1fr; }
     .auth-brand-panel { display: none; }
+    .mobile-brand { display: flex; }
     .charts-grid, .grid-2, .features-grid { grid-template-columns: 1fr; }
     .chart-card.wide { grid-column: span 1; }
     .sidebar {
@@ -604,4 +642,48 @@ tbody tr:hover { background: var(--surface-2); }
     }
     .sidebar.open { left: 0; }
     .mobile-only { display: inline-flex; }
+}
+
+/* ==================== JS ANIMATIONS & RIPPLE ==================== */
+.ripple-wave {
+    position: absolute;
+    border-radius: 50%;
+    transform: scale(0);
+    background: rgba(255, 255, 255, 0.35);
+    pointer-events: none;
+    animation: rippleExpand 0.55s ease-out forwards;
+}
+
+.btn-outline .ripple-wave,
+.btn-secondary .ripple-wave,
+.nav-item .ripple-wave,
+.auth-tab .ripple-wave,
+.btn-chip .ripple-wave {
+    background: rgba(249, 115, 22, 0.22);
+}
+
+@keyframes rippleExpand {
+    to {
+        transform: scale(3.5);
+        opacity: 0;
+    }
+}
+
+.auth-tab,
+.subtab,
+.btn-chip {
+    position: relative;
+    overflow: hidden;
+}
+
+.card,
+.log-card {
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+    }
 }

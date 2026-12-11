@@ -1,5 +1,6 @@
 import csv
 import os
+import shutil
 import tempfile
 import threading
 from datetime import datetime
@@ -55,9 +56,40 @@ PASSWORD_RESET_FIELDS = [
 _csv_lock = threading.RLock()
 
 
+def _is_dir_writable(directory: str) -> bool:
+    try:
+        os.makedirs(directory, exist_ok=True)
+        fd, test_path = tempfile.mkstemp(prefix=".write_test_", dir=directory)
+        os.close(fd)
+        os.remove(test_path)
+        return True
+    except OSError:
+        return False
+
+
+def _is_serverless_readonly() -> bool:
+    return bool(os.getenv("VERCEL") or os.getenv("VERCEL_ENV") or os.getenv("AWS_LAMBDA_FUNCTION_NAME"))
+
+
 def _resolve_csv_path(env_key: str, default_filename: str) -> str:
-    raw = os.getenv(env_key, default_filename).strip() or default_filename
-    return raw if os.path.isabs(raw) else os.path.join(BASE_DIR, raw)
+    env_val = os.getenv(env_key, "").strip()
+    raw = env_val or default_filename
+    primary_path = raw if os.path.isabs(raw) else os.path.join(BASE_DIR, raw)
+
+    # Respect explicit absolute paths (e.g. test temp dirs) when their parent is writable
+    if env_val and os.path.isabs(raw) and _is_dir_writable(os.path.dirname(primary_path)):
+        return primary_path
+
+    if not _is_serverless_readonly() and _is_dir_writable(os.path.dirname(primary_path)):
+        return primary_path
+
+    runtime_dir = os.path.join(tempfile.gettempdir(), "orderai_data")
+    runtime_path = os.path.join(runtime_dir, os.path.basename(primary_path))
+    with _csv_lock:
+        if not os.path.exists(runtime_path) and os.path.exists(primary_path):
+            os.makedirs(runtime_dir, exist_ok=True)
+            shutil.copy2(primary_path, runtime_path)
+    return runtime_path
 
 
 def get_orders_csv_path() -> str:
@@ -89,7 +121,11 @@ def _read_rows(path: str, fieldnames: List[str]) -> List[Dict[str, str]]:
     _ensure_csv_file(path, fieldnames)
     with open(path, "r", newline="", encoding="utf-8-sig") as f:
         reader = csv.DictReader(f)
-        return [dict(row) for row in reader]
+        return [
+            dict(row)
+            for row in reader
+            if any(v is not None and str(v).strip() != "" for v in row.values())
+        ]
 
 
 def _write_rows(path: str, fieldnames: List[str], rows: List[Dict[str, object]]) -> None:
@@ -328,30 +364,38 @@ def ensure_default_users() -> None:
     with _csv_lock:
         path = get_users_csv_path()
         rows = _read_rows(path, USER_FIELDS)
-        if rows:
+        existing_usernames = {str(r.get("username", "")).strip().lower() for r in rows}
+        existing_emails = {str(r.get("email", "")).strip().lower() for r in rows}
+        if "admin" in existing_usernames and "staff" in existing_usernames:
             return
+
         now_str = datetime.now().strftime(DATETIME_FMT)
-        defaults = [
-            {
-                "user_id": 1,
-                "username": "admin",
-                "email": "admin@ordersai.vn",
-                "full_name": "Quản trị viên Hệ thống",
-                "role": "admin",
-                "password_hash": hash_password("Admin@123"),
-                "created_at": now_str,
-            },
-            {
-                "user_id": 2,
-                "username": "staff",
-                "email": "staff@ordersai.vn",
-                "full_name": "Nhân viên Vận hành",
-                "role": "staff",
-                "password_hash": hash_password("Staff@123"),
-                "created_at": now_str,
-            },
+        next_id = max(
+            (int(r["user_id"]) for r in rows if str(r.get("user_id", "")).strip().isdigit()),
+            default=0,
+        ) + 1
+        seed_defs = [
+            ("admin", "admin@ordersai.vn", "Quản trị viên Hệ thống", "admin", "Admin@123"),
+            ("staff", "staff@ordersai.vn", "Nhân viên Vận hành", "staff", "Staff@123"),
         ]
-        _write_rows(path, USER_FIELDS, defaults)
+        changed = False
+        for username, email, full_name, role, raw_pw in seed_defs:
+            if username in existing_usernames or email in existing_emails:
+                continue
+            rows.append({
+                "user_id": next_id,
+                "username": username,
+                "email": email,
+                "full_name": full_name,
+                "role": role,
+                "password_hash": hash_password(raw_pw),
+                "created_at": now_str,
+            })
+            next_id += 1
+            changed = True
+
+        if changed:
+            _write_rows(path, USER_FIELDS, rows)
 
 
 def get_user_by_identifier(identifier: str) -> Optional[Dict[str, object]]:
