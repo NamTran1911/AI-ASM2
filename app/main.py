@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from app import analytics, auth, database, ml
+from app.gemini import get_gemini_api_key
 from app.schemas import (
     BatchPredictRequest,
     ForgotPasswordRequest,
@@ -65,11 +66,13 @@ async def home(request: Request):
 
 @app.get("/api/health")
 async def health_check():
+    gemini_enabled = bool(get_gemini_api_key())
     return {
         "status": "ok",
         "database": f"csv ({os.path.basename(database.get_orders_csv_path())})",
         "ml_model": "ready" if ml.model is not None else "fallback",
-        "llm": "openai" if os.getenv("OPENAI_API_KEY") else ("gemini" if os.getenv("GEMINI_API_KEY") else "template"),
+        "llm": "gemini" if gemini_enabled else "template",
+        "prediction_provider": "gemini" if gemini_enabled else "local_ml",
     }
 
 
@@ -306,7 +309,7 @@ async def get_order_detail(order_id: int):
 async def create_order(order_in: OrderCreate, background_tasks: BackgroundTasks):
     priority = order_in.priority
     if priority not in ("High", "Medium", "Low"):
-        priority = ml.predict_priority(order_in.product_description)["priority"]
+        priority = (await ml.predict_priority(order_in.product_description))["priority"]
 
     new_order = database.create_order(
         customer_name=order_in.customer_name.strip(),
@@ -388,18 +391,18 @@ async def get_all_logs(limit: int = Query(100, ge=1, le=500)):
 
 @app.post("/api/orders/predict", dependencies=[Depends(auth.get_current_user)])
 async def predict_order_api(data: PredictRequest):
-    return ml.predict_priority(data.product_description)
+    return await ml.predict_priority(data.product_description)
 
 
 @app.post("/api/orders/predict-batch", dependencies=[Depends(auth.get_current_user)])
 async def predict_batch_api(data: BatchPredictRequest):
-    return ml.predict_batch(data.descriptions)
+    return await ml.predict_batch(data.descriptions)
 
 
 @app.post("/api/orders/recommend", dependencies=[Depends(auth.get_current_user)])
 async def recommend_order_api(data: RecommendRequest):
     orders = database.list_orders()
-    return ml.recommend_for_order(
+    return await ml.recommend_for_order(
         description=data.product_description,
         orders=orders,
         customer_name=data.customer_name or "Quý khách",
@@ -413,7 +416,7 @@ async def recommend_existing_order(order_id: int, top_k: int = Query(5, ge=1, le
     if not order:
         raise HTTPException(status_code=404, detail="Không tìm thấy đơn hàng")
     orders = database.list_orders()
-    return ml.recommend_for_order(
+    return await ml.recommend_for_order(
         description=str(order["product_description"]),
         orders=orders,
         customer_name=str(order["customer_name"]),

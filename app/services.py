@@ -1,48 +1,33 @@
 import os
 import logging
 from app.database import create_order_log
+from app.gemini import get_gemini_client, get_gemini_model
 
 logger = logging.getLogger(__name__)
 
 
 def create_email_content(order_id: int, customer_name: str, product_description: str) -> str:
-    openai_key = os.getenv("OPENAI_API_KEY", "").strip()
-    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
-    model_name = os.getenv("LLM_MODEL", "gpt-4o-mini").strip()
-
     prompt = (
         f"Hãy viết một email ngắn gọn, lịch sự bằng tiếng Việt gửi khách hàng {customer_name}.\n"
         f"Thông báo đơn hàng #{order_id} ({product_description}) đã được xếp loại ưu tiên cao (High Priority) "
         f"và đang được xử lý giao nhanh nhất có thể."
     )
 
-    try:
-        from openai import OpenAI
-
-        if openai_key:
-            client = OpenAI(api_key=openai_key)
-            res = client.chat.completions.create(
-                model=model_name if "gpt" in model_name else "gpt-4o-mini",
-                messages=[{"role": "user", "content": prompt}],
-                max_tokens=300,
+    client = get_gemini_client()
+    if client:
+        try:
+            response = client.models.generate_content(
+                model=get_gemini_model(),
+                contents=prompt,
             )
-            return res.choices[0].message.content.strip()
+            if response.text and response.text.strip():
+                return response.text.strip()
+            raise RuntimeError("Gemini trả về nội dung email rỗng")
+        except Exception as exc:
+            logger.exception("Gemini không thể tạo email cho đơn hàng #%s", order_id)
+            raise RuntimeError("Không thể tạo email bằng Gemini") from exc
 
-        if gemini_key:
-            client = OpenAI(
-                api_key=gemini_key,
-                base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
-            )
-            res = client.chat.completions.create(
-                model=model_name if "gemini" in model_name else "gemini-2.5-flash-lite",
-                messages=[{"role": "user", "content": prompt}],
-                max_tokens=300,
-            )
-            return res.choices[0].message.content.strip()
-    except Exception as e:
-        logger.warning(f"Lỗi gọi LLM API, chuyển sang mẫu email mặc định: {e}")
-
-    # Mẫu email mặc định khi chưa có API key
+    # Keep local demo behavior when Gemini is not configured.
     return (
         f"Chào {customer_name},\n\n"
         f"Cảm ơn bạn đã đặt hàng! Đơn hàng #{order_id} ({product_description}) của bạn "
@@ -65,5 +50,5 @@ def send_email_background(order_id: int, customer_name: str, product_description
             status="SENT",
         )
         logger.info(f"Đã lưu log email cho đơn hàng #{order_id}")
-    except Exception as e:
-        logger.error(f"Lỗi khi lưu log email đơn #{order_id}: {e}")
+    except Exception:
+        logger.exception("Lỗi xử lý email cho đơn hàng #%s", order_id)
