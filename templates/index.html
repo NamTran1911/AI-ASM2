@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OrderAI — Hệ thống Quản lý & Phân tích Đơn hàng Thông minh</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <!-- Toast Container -->
+    <div id="toast-container" class="toast-container"></div>
+
+    <!-- ==================== AUTHENTICATION SCREEN ==================== -->
+    <div id="auth-screen" class="auth-screen">
+        <div class="auth-wrapper">
+            <div class="auth-brand-panel">
+                <div class="brand-logo">
+                    <span class="logo-icon">AI</span>
+                    <div>
+                        <h1>OrderAI</h1>
+                        <p>Smart Order Operations</p>
+                    </div>
+                </div>
+                <div class="auth-hero">
+                    <h2>Quản lý, Phân tích & Dự đoán Đơn hàng bằng AI</h2>
+                    <p>Nền tảng vận hành đơn hàng hiện đại tích hợp Machine Learning (TF-IDF + Logistic Regression), hệ thống gợi ý thông minh và biểu đồ phân tích thời gian thực.</p>
+                    <ul class="feature-list">
+                        <li>✓ Phân loại độ ưu tiên & giải thích từ khóa tự động</li>
+                        <li>✓ Thống kê KPI & biểu đồ xu hướng đa chiều</li>
+                        <li>✓ Đánh giá mô hình (Confusion Matrix, F1) & Huấn luyện lại</li>
+                        <li>✓ Gợi ý xử lý SLA & tìm đơn hàng tương tự</li>
+                    </ul>
+                </div>
+                <div class="auth-footer-note">Giai đoạn 2 • FastAPI + Scikit-Learn + Chart.js</div>
+            </div>
+
+            <div class="auth-form-panel">
+                <div class="auth-tabs">
+                    <button type="button" class="auth-tab active" data-auth-tab="login">Đăng nhập</button>
+                    <button type="button" class="auth-tab" data-auth-tab="register">Đăng ký</button>
+                    <button type="button" class="auth-tab" data-auth-tab="forgot">Quên mật khẩu</button>
+                </div>
+
+                <!-- Login Form -->
+                <form id="login-form" class="auth-form active">
+                    <h3>Chào mừng trở lại</h3>
+                    <p class="auth-subtitle">Đăng nhập để truy cập bảng điều khiển</p>
+
+                    <div class="form-group">
+                        <label for="login-identifier">Tên đăng nhập hoặc Email</label>
+                        <input type="text" id="login-identifier" required placeholder="admin hoặc admin@ordersai.vn">
+                    </div>
+                    <div class="form-group">
+                        <label for="login-password">Mật khẩu</label>
+                        <input type="password" id="login-password" required placeholder="••••••••">
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block">Đăng nhập</button>
+
+                    <div class="demo-accounts">
+                        <span>Tài khoản mẫu:</span>
+                        <button type="button" class="btn-chip" onclick="fillDemoLogin('admin', 'Admin@123')">Admin (Admin@123)</button>
+                        <button type="button" class="btn-chip" onclick="fillDemoLogin('staff', 'Staff@123')">Staff (Staff@123)</button>
+                    </div>
+                </form>
+
+                <!-- Register Form -->
+                <form id="register-form" class="auth-form">
+                    <h3>Tạo tài khoản mới</h3>
+                    <p class="auth-subtitle">Đăng ký tài khoản nhân viên vận hành</p>
+
+                    <div class="form-group">
+                        <label for="reg-fullname">Họ và tên</label>
+                        <input type="text" id="reg-fullname" required placeholder="Nguyễn Văn A">
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="reg-username">Tên đăng nhập</label>
+                            <input type="text" id="reg-username" required minlength="3" placeholder="nguyenvana">
+                        </div>
+                        <div class="form-group">
+                            <label for="reg-email">Email</label>
+                            <input type="email" id="reg-email" required placeholder="name@company.vn">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="reg-password">Mật khẩu (tối thiểu 6 ký tự)</label>
+                        <input type="password" id="reg-password" required minlength="6" placeholder="••••••••">
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block">Đăng ký & Đăng nhập</button>
+                </form>
+
+                <!-- Forgot Password Form -->
+                <div id="forgot-form-wrap" class="auth-form">
+                    <h3>Khôi phục mật khẩu</h3>
+                    <p class="auth-subtitle">Nhập email đã đăng ký để nhận mã OTP đặt lại mật khẩu</p>
+
+                    <form id="forgot-step1">
+                        <div class="form-group">
+                            <label for="forgot-email">Email tài khoản</label>
+                            <input type="email" id="forgot-email" required placeholder="admin@ordersai.vn">
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-block">Gửi mã OTP xác nhận</button>
+                    </form>
+
+                    <div id="demo-otp-banner" class="demo-otp-banner" style="display:none;"></div>
+
+                    <form id="forgot-step2" style="display:none; margin-top: 16px;">
+                        <div class="form-group">
+                            <label for="reset-otp">Mã OTP (6 chữ số)</label>
+                            <input type="text" id="reset-otp" required placeholder="123456" maxlength="6">
+                        </div>
+                        <div class="form-group">
+                            <label for="reset-new-password">Mật khẩu mới</label>
+                            <input type="password" id="reset-new-password" required minlength="6" placeholder="Tối thiểu 6 ký tự">
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-block">Xác nhận đổi mật khẩu</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MAIN APPLICATION SHELL ==================== -->
+    <div id="app-shell" class="app-shell" style="display:none;">
+        <!-- Sidebar -->
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <div class="brand-logo compact">
+                    <span class="logo-icon">AI</span>
+                    <div>
+                        <div class="brand-title">OrderAI</div>
+                        <div class="brand-sub">Stage 2 Platform</div>
+                    </div>
+                </div>
+            </div>
+
+            <nav class="sidebar-nav">
+                <button class="nav-item active" data-tab="dashboard">
+                    <span class="nav-icon">📊</span>
+                    <span>Thống kê & Biểu đồ</span>
+                </button>
+                <button class="nav-item" data-tab="orders">
+                    <span class="nav-icon">📦</span>
+                    <span>Quản lý Đơn hàng</span>
+                </button>
+                <button class="nav-item" data-tab="ai-lab">
+                    <span class="nav-icon">🧠</span>
+                    <span>AI Lab (Dự đoán & Gợi ý)</span>
+                </button>
+                <button class="nav-item" data-tab="logs">
+                    <span class="nav-icon">✉️</span>
+                    <span>Nhật ký Email AI</span>
+                </button>
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="user-card">
+                    <div class="user-avatar" id="user-avatar">A</div>
+                    <div class="user-meta">
+                        <div class="user-name" id="user-fullname">Admin</div>
+                        <div class="user-role" id="user-role-badge">admin</div>
+                    </div>
+                </div>
+                <button id="btn-logout" class="btn btn-outline btn-sm btn-block" style="margin-top:10px;">Đăng xuất</button>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <div class="main-area">
+            <header class="topbar">
+                <div class="topbar-left">
+                    <button id="btn-mobile-menu" class="btn-icon mobile-only" title="Menu">☰</button>
+                    <h2 id="page-title">Thống kê & Biểu đồ</h2>
+                </div>
+                <div class="topbar-right">
+                    <span id="api-status" class="status-pill">Đang kiểm tra...</span>
+                    <button id="btn-theme-toggle" class="btn-icon" title="Đổi giao diện Sáng/Tối">🌙</button>
+                </div>
+            </header>
+
+            <main class="content-body">
+                <!-- ==================== TAB 1: DASHBOARD & ANALYTICS ==================== -->
+                <section id="tab-dashboard" class="tab-panel active">
+                    <div class="filter-bar card">
+                        <div class="filter-group">
+                            <label>Từ ngày</label>
+                            <input type="date" id="ana-date-from">
+                        </div>
+                        <div class="filter-group">
+                            <label>Đến ngày</label>
+                            <input type="date" id="ana-date-to">
+                        </div>
+                        <div class="filter-group">
+                            <label>Độ ưu tiên</label>
+                            <select id="ana-priority">
+                                <option value="">Tất cả</option>
+                                <option value="High">High</option>
+                                <option value="Medium">Medium</option>
+                                <option value="Low">Low</option>
+                            </select>
+                        </div>
+                        <div class="filter-group">
+                            <label>Nhóm thời gian</label>
+                            <select id="ana-group-by">
+                                <option value="week">Theo tuần</option>
+                                <option value="day">Theo ngày</option>
+                                <option value="month">Theo tháng</option>
+                            </select>
+                        </div>
+                        <div class="filter-actions">
+                            <button type="button" id="btn-ana-apply" class="btn btn-primary">Áp dụng</button>
+                            <button type="button" id="btn-ana-reset" class="btn btn-secondary">Đặt lại</button>
+                        </div>
+                    </div>
+
+                    <!-- KPI Cards -->
+                    <div class="kpi-grid">
+                        <div class="kpi-card">
+                            <div class="kpi-label">Tổng số đơn hàng</div>
+                            <div class="kpi-value" id="kpi-total">0</div>
+                            <div class="kpi-sub" id="kpi-avg-res">Thời gian xử lý TB: --</div>
+                        </div>
+                        <div class="kpi-card accent-red">
+                            <div class="kpi-label">Đơn ưu tiên cao (High)</div>
+                            <div class="kpi-value" id="kpi-high">0</div>
+                            <div class="kpi-sub" id="kpi-high-rate">0% tổng đơn</div>
+                        </div>
+                        <div class="kpi-card accent-green">
+                            <div class="kpi-label">Tỷ lệ hoàn thành</div>
+                            <div class="kpi-value" id="kpi-completion-rate">0%</div>
+                            <div class="kpi-sub" id="kpi-completed">0 đơn đã hoàn thành</div>
+                        </div>
+                        <div class="kpi-card accent-amber">
+                            <div class="kpi-label">Đang chờ / Xử lý</div>
+                            <div class="kpi-value" id="kpi-active">0</div>
+                            <div class="kpi-sub" id="kpi-cancelled">0 đơn đã hủy</div>
+                        </div>
+                        <div class="kpi-card accent-blue">
+                            <div class="kpi-label">Email AI đã gửi</div>
+                            <div class="kpi-value" id="kpi-emails">0</div>
+                            <div class="kpi-sub">Tự động hóa phản hồi</div>
+                        </div>
+                    </div>
+
+                    <!-- Charts Grid -->
+                    <div class="charts-grid">
+                        <div class="card chart-card wide">
+                            <div class="card-head">
+                                <h3>Xu hướng đơn hàng theo thời gian & độ ưu tiên</h3>
+                            </div>
+                            <div class="chart-box">
+                                <canvas id="chart-timeline"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="card chart-card">
+                            <div class="card-head">
+                                <h3>Phân bố Độ ưu tiên</h3>
+                            </div>
+                            <div class="chart-box">
+                                <canvas id="chart-priority"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="card chart-card">
+                            <div class="card-head">
+                                <h3>Trạng thái theo Độ ưu tiên</h3>
+                            </div>
+                            <div class="chart-box">
+                                <canvas id="chart-status"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="card chart-card wide">
+                            <div class="card-head">
+                                <h3>Phân tích nhóm yêu cầu / sản phẩm phổ biến</h3>
+                            </div>
+                            <div class="chart-box">
+                                <canvas id="chart-categories"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ==================== TAB 2: ORDERS MANAGEMENT ==================== -->
+                <section id="tab-orders" class="tab-panel">
+                    <div class="toolbar-row">
+                        <div class="toolbar-left">
+                            <h3>Danh sách đơn hàng (<span id="order-count">0</span>)</h3>
+                        </div>
+                        <div class="toolbar-right">
+                            <button type="button" id="btn-export-csv" class="btn btn-outline">⬇ Xuất CSV</button>
+                            <button type="button" id="btn-open-create" class="btn btn-primary">+ Tạo đơn hàng mới</button>
+                        </div>
+                    </div>
+
+                    <!-- Advanced Filter Bar -->
+                    <div class="filter-bar card">
+                        <div class="filter-group grow">
+                            <label>Tìm kiếm</label>
+                            <input type="text" id="search-input" placeholder="ID, tên khách hàng hoặc mô tả sản phẩm...">
+                        </div>
+                        <div class="filter-group">
+                            <label>Priority</label>
+                            <select id="filter-priority">
+                                <option value="">Tất cả</option>
+                                <option value="High">High</option>
+                                <option value="Medium">Medium</option>
+                                <option value="Low">Low</option>
+                            </select>
+                        </div>
+                        <div class="filter-group">
+                            <label>Trạng thái</label>
+                            <select id="filter-status">
+                                <option value="">Tất cả</option>
+                                <option value="Pending">Pending</option>
+                                <option value="Processing">Processing</option>
+                                <option value="Completed">Completed</option>
+                                <option value="Cancelled">Cancelled</option>
+                            </select>
+                        </div>
+                        <div class="filter-group">
+                            <label>Từ ngày</label>
+                            <input type="date" id="filter-date-from">
+                        </div>
+                        <div class="filter-group">
+                            <label>Đến ngày</label>
+                            <input type="date" id="filter-date-to">
+                        </div>
+                        <div class="filter-group">
+                            <label>Sắp xếp</label>
+                            <select id="filter-sort">
+                                <option value="order_id:desc">Mới nhất (ID ↓)</option>
+                                <option value="order_id:asc">Cũ nhất (ID ↑)</option>
+                                <option value="priority:desc">Ưu tiên (High → Low)</option>
+                                <option value="priority:asc">Ưu tiên (Low → High)</option>
+                                <option value="created_at:desc">Ngày tạo (Mới nhất)</option>
+                                <option value="customer_name:asc">Tên khách (A → Z)</option>
+                            </select>
+                        </div>
+                        <div class="filter-actions">
+                            <button type="button" id="btn-filter-reset" class="btn btn-secondary">Xóa lọc</button>
+                        </div>
+                    </div>
+
+                    <!-- Orders Table -->
+                    <div class="card table-card">
+                        <div class="table-responsive">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>Khách hàng</th>
+                                        <th>Mô tả sản phẩm</th>
+                                        <th>Priority</th>
+                                        <th>Trạng thái</th>
+                                        <th>Ngày tạo</th>
+                                        <th>Thao tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="orders-tbody">
+                                    <tr><td colspan="7" class="text-center">Đang tải dữ liệu...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- Pagination -->
+                        <div class="pagination-bar">
+                            <div class="pagination-info" id="pagination-info">Hiển thị 0 kết quả</div>
+                            <div class="pagination-controls">
+                                <select id="page-size-select" class="page-size-select">
+                                    <option value="15">15 / trang</option>
+                                    <option value="25">25 / trang</option>
+                                    <option value="50">50 / trang</option>
+                                </select>
+                                <button type="button" id="btn-prev-page" class="btn btn-outline btn-sm">‹ Trước</button>
+                                <span id="page-indicator" class="page-indicator">Trang 1 / 1</span>
+                                <button type="button" id="btn-next-page" class="btn btn-outline btn-sm">Sau ›</button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ==================== TAB 3: AI LAB (PREDICTION, EVALUATION, RECOMMENDATION) ==================== -->
+                <section id="tab-ai-lab" class="tab-panel">
+                    <div class="subtabs">
+                        <button class="subtab active" data-ai-tab="predict">1. Dự đoán & Phân loại (Single / Batch)</button>
+                        <button class="subtab" data-ai-tab="evaluate">2. Đánh giá Mô hình & Huấn luyện lại</button>
+                        <button class="subtab" data-ai-tab="recommend">3. Hệ thống Gợi ý (Recommendations)</button>
+                    </div>
+
+                    <!-- AI Subtab 1: Prediction -->
+                    <div id="ai-pane-predict" class="ai-pane active">
+                        <div class="grid-2">
+                            <div class="card">
+                                <h3>Dự đoán đơn lẻ & Giải thích từ khóa</h3>
+                                <p class="muted">Nhập mô tả sản phẩm và yêu cầu giao hàng để xem xác suất từng lớp và các từ khóa TF-IDF quyết định kết quả.</p>
+                                <div class="form-group">
+                                    <label for="ai-single-desc">Mô tả đơn hàng</label>
+                                    <textarea id="ai-single-desc" rows="4" placeholder="Ví dụ: Giao hỏa tốc 2h máy tạo oxy y tế Yuwell 5L, gia đình đang cần gấp..."></textarea>
+                                </div>
+                                <div class="btn-row">
+                                    <button type="button" id="btn-ai-single-predict" class="btn btn-primary">Phân tích ngay</button>
+                                    <button type="button" class="btn btn-outline" onclick="document.getElementById('ai-single-desc').value='Đơn y tế khẩn cấp: Insulin bút tiêm bảo quản lạnh giao ngay trong buổi sáng'">Thử mẫu High</button>
+                                    <button type="button" class="btn btn-outline" onclick="document.getElementById('ai-single-desc').value='Hàng đặt trước (pre-order): Cáp sạc Type-C bọc dù chờ đủ hàng gửi bưu điện'">Thử mẫu Low</button>
+                                </div>
+
+                                <div id="ai-single-result" class="ai-result-box" style="display:none;"></div>
+                            </div>
+
+                            <div class="card">
+                                <h3>Dự đoán hàng loạt (Batch Prediction)</h3>
+                                <p class="muted">Dán nhiều mô tả đơn hàng (mỗi dòng 1 đơn) để AI phân loại hàng loạt theo thời gian thực.</p>
+                                <div class="form-group">
+                                    <label for="ai-batch-input">Danh sách mô tả (mỗi dòng 1 đơn)</label>
+                                    <textarea id="ai-batch-input" rows="5" placeholder="Giao hỏa tốc laptop Dell XPS 15 khách cần gấp&#10;Nồi cơm điện tử Toshiba 1.8L giao giờ hành chính&#10;Phụ kiện ốp lưng giá rẻ hàng đặt trước pre-order"></textarea>
+                                </div>
+                                <button type="button" id="btn-ai-batch-predict" class="btn btn-primary">Chạy dự đoán hàng loạt</button>
+
+                                <div id="ai-batch-result" style="margin-top:16px; display:none;"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- AI Subtab 2: Evaluation -->
+                    <div id="ai-pane-evaluate" class="ai-pane">
+                        <div class="card">
+                            <div class="eval-header">
+                                <div>
+                                    <h3>Đánh giá hiệu năng mô hình Machine Learning</h3>
+                                    <p class="muted" id="eval-meta-info">Đang tải thông số mô hình...</p>
+                                </div>
+                                <div class="eval-controls">
+                                    <select id="eval-source-select">
+                                        <option value="test_split">Tập kiểm thử 20% (orders_dataset.csv)</option>
+                                        <option value="full_train_dataset">Toàn bộ tập train (orders_dataset.csv)</option>
+                                        <option value="live_orders">Dữ liệu thực tế (orders_test_1000.csv)</option>
+                                    </select>
+                                    <button type="button" id="btn-run-eval" class="btn btn-outline">Đánh giá lại</button>
+                                    <button type="button" id="btn-retrain-model" class="btn btn-primary">🔄 Huấn luyện lại Model</button>
+                                </div>
+                            </div>
+
+                            <div class="kpi-grid compact" id="eval-kpi-grid" style="margin-top:16px;"></div>
+
+                            <div class="grid-2" style="margin-top:20px;">
+                                <div>
+                                    <h4>Ma trận nhầm lẫn (Confusion Matrix)</h4>
+                                    <div id="confusion-matrix-box" class="cm-container"></div>
+                                </div>
+                                <div>
+                                    <h4>Chỉ số chi tiết từng lớp (Classification Report)</h4>
+                                    <div id="per-class-table-box"></div>
+                                </div>
+                            </div>
+
+                            <div style="margin-top:20px;">
+                                <h4>Từ khóa đặc trưng nhất theo từng lớp (Logistic Regression Weights)</h4>
+                                <div id="top-features-box" class="features-grid"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- AI Subtab 3: Recommendation -->
+                    <div id="ai-pane-recommend" class="ai-pane">
+                        <div class="card">
+                            <h3>Hệ thống Gợi ý Vận hành & Tìm đơn tương tự (Cosine Similarity)</h3>
+                            <p class="muted">Nhập thông tin đơn hàng mới để AI đề xuất quy trình xử lý, SLA giao hàng, tìm các đơn tương tự trong lịch sử và soạn sẵn mẫu email phản hồi.</p>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="rec-customer">Tên khách hàng</label>
+                                    <input type="text" id="rec-customer" placeholder="Nguyễn Minh Tuấn" value="Nguyễn Minh Tuấn">
+                                </div>
+                                <div class="form-group" style="flex:2;">
+                                    <label for="rec-desc">Mô tả sản phẩm & Yêu cầu</label>
+                                    <input type="text" id="rec-desc" placeholder="Ví dụ: Bộ chén dĩa gốm sứ Minh Long dễ vỡ, giao giờ hành chính, cho kiểm hàng">
+                                </div>
+                            </div>
+                            <button type="button" id="btn-run-recommend" class="btn btn-primary">Nhận gợi ý từ AI</button>
+
+                            <div id="recommend-result-box" style="margin-top:20px; display:none;"></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ==================== TAB 4: EMAIL LOGS ==================== -->
+                <section id="tab-logs" class="tab-panel">
+                    <div class="toolbar-row">
+                        <h3>Nhật ký Email AI đã tự động soạn (<span id="logs-count">0</span>)</h3>
+                        <button type="button" id="btn-refresh-logs" class="btn btn-outline">Tải lại</button>
+                    </div>
+                    <div id="all-logs-list" class="logs-grid"></div>
+                </section>
+            </main>
+        </div>
+    </div>
+
+    <!-- ==================== MODALS ==================== -->
+
+    <!-- Create Order Modal -->
+    <div id="create-modal" class="modal">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3>Tạo đơn hàng mới</h3>
+                <button type="button" class="close-btn" onclick="closeModal('create-modal')">&times;</button>
+            </div>
+            <form id="order-form">
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label for="customer_name">Tên khách hàng *</label>
+                        <input type="text" id="customer_name" required placeholder="Nguyễn Văn A">
+                    </div>
+                    <div class="form-group">
+                        <div class="label-row">
+                            <label for="product_description">Mô tả sản phẩm & Yêu cầu giao hàng *</label>
+                            <button type="button" id="btn-predict" class="btn btn-outline btn-sm">✨ Dự đoán AI</button>
+                        </div>
+                        <textarea id="product_description" rows="3" required placeholder="Ví dụ: Giao hỏa tốc 2h laptop Dell XPS 15, khách cần gấp..."></textarea>
+                        <div id="predict-result" class="predict-info" style="display:none;"></div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="priority">Độ ưu tiên (Priority)</label>
+                            <select id="priority">
+                                <option value="">Tự động dự đoán bằng AI</option>
+                                <option value="High">High (Cao)</option>
+                                <option value="Medium">Medium (Trung bình)</option>
+                                <option value="Low">Low (Thấp)</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="status">Trạng thái</label>
+                            <select id="status">
+                                <option value="Pending">Pending</option>
+                                <option value="Processing">Processing</option>
+                                <option value="Completed">Completed</option>
+                                <option value="Cancelled">Cancelled</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('create-modal')">Hủy</button>
+                    <button type="submit" id="btn-submit" class="btn btn-primary">Tạo đơn hàng</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Edit Order Modal -->
+    <div id="edit-modal" class="modal">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3>Sửa đơn hàng #<span id="edit-id-label"></span></h3>
+                <button type="button" class="close-btn" onclick="closeModal('edit-modal')">&times;</button>
+            </div>
+            <form id="edit-form">
+                <input type="hidden" id="edit-id">
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label>Tên khách hàng</label>
+                        <input type="text" id="edit-name" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Mô tả sản phẩm</label>
+                        <textarea id="edit-desc" rows="3" required></textarea>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Priority</label>
+                            <select id="edit-priority">
+                                <option value="High">High</option>
+                                <option value="Medium">Medium</option>
+                                <option value="Low">Low</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Trạng thái</label>
+                            <select id="edit-status">
+                                <option value="Pending">Pending</option>
+                                <option value="Processing">Processing</option>
+                                <option value="Completed">Completed</option>
+                                <option value="Cancelled">Cancelled</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('edit-modal')">Hủy</button>
+                    <button type="submit" class="btn btn-primary">Lưu thay đổi</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Order Detail & AI Insights Modal -->
+    <div id="detail-modal" class="modal">
+        <div class="modal-box modal-lg">
+            <div class="modal-header">
+                <h3 id="detail-modal-title">Chi tiết đơn hàng</h3>
+                <button type="button" class="close-btn" onclick="closeModal('detail-modal')">&times;</button>
+            </div>
+            <div id="detail-modal-body" class="modal-body">Đang tải...</div>
+            <div class="modal-footer">
+                <button type="button" id="btn-detail-resend" class="btn btn-outline">✉️ Soạn lại Email AI</button>
+                <button type="button" class="btn btn-secondary" onclick="closeModal('detail-modal')">Đóng</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/app.js"></script>
+</body>
+</html>
