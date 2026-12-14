@@ -73,8 +73,46 @@ def _extract_top_keywords_for_prediction(X_row, predicted_label: str, top_n: int
     return contributions[:top_n]
 
 
+def _explicit_urgent_phrase(cleaned: str) -> Optional[str]:
+    phrases = (
+        "giao hàng gấp",
+        "giao hang gap",
+        "giao gấp",
+        "giao gap",
+        "cần gấp",
+        "can gap",
+        "hỏa tốc",
+        "hoa toc",
+        "khẩn cấp",
+        "khan cap",
+        "giao ngay",
+        "giao trong hôm nay",
+        "giao trong hom nay",
+        "giao trong ngày",
+        "giao trong ngay",
+        "urgent",
+    )
+    if re.search(
+        r"\b(?:không|chưa|khong|chua)\s+(?:(?:cần|can)\s+)?"
+        r"(?:(?:giao|deliver)\s+)?(?:gấp|gap|hỏa tốc|hoa toc|khẩn cấp|khan cap|ngay)\b",
+        cleaned,
+    ):
+        return None
+    return next((phrase for phrase in phrases if phrase in cleaned), None)
+
+
 def predict_priority(description: str) -> Dict[str, object]:
     cleaned = clean_text(description)
+
+    urgent_phrase = _explicit_urgent_phrase(cleaned)
+    if urgent_phrase:
+        return {
+            "priority": "High",
+            "confidence": 0.8,
+            "probabilities": {"High": 0.8, "Medium": 0.15, "Low": 0.05},
+            "top_keywords": [{"term": urgent_phrase, "weight": 0.8}],
+            "description_cleaned": cleaned,
+        }
 
     if model is not None and vectorizer is not None:
         X = vectorizer.transform([cleaned])
