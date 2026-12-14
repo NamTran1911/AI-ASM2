@@ -69,7 +69,7 @@ async def health_check():
     gemini_enabled = bool(get_gemini_api_key())
     return {
         "status": "ok",
-        "database": f"csv ({os.path.basename(database.get_orders_csv_path())})",
+        "database": database.get_storage_backend(),
         "ml_model": "ready" if ml.model is not None else "fallback",
         "llm": "gemini" if gemini_enabled else "template",
         "prediction_provider": "gemini" if gemini_enabled else "local_ml",

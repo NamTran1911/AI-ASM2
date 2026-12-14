@@ -7,11 +7,55 @@ from datetime import datetime
 from typing import Dict, List, Optional
 
 from dotenv import load_dotenv
+from sqlalchemy import Column, DateTime, Integer, MetaData, String, Table, Text
+from sqlalchemy import create_engine, delete, func, select, text, update
+from sqlalchemy.engine import Engine
 
 load_dotenv()
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATETIME_FMT = "%Y-%m-%d %H:%M:%S"
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql+psycopg2://", 1)
+
+_database_engine: Optional[Engine] = (
+    create_engine(
+        DATABASE_URL,
+        pool_pre_ping=True,
+        pool_size=1,
+        max_overflow=0,
+        pool_recycle=300,
+    )
+    if DATABASE_URL
+    else None
+)
+_database_metadata = MetaData()
+_database_orders = Table(
+    "orders",
+    _database_metadata,
+    Column("order_id", Integer, primary_key=True, autoincrement=True),
+    Column("customer_name", String(255), nullable=False),
+    Column("product_description", Text, nullable=False),
+    Column("priority", String(20), nullable=False),
+    Column("status", String(30), nullable=False),
+    Column("created_at", DateTime, nullable=False),
+    Column("updated_at", DateTime, nullable=False),
+)
+_database_order_logs = Table(
+    "order_logs",
+    _database_metadata,
+    Column("log_id", Integer, primary_key=True, autoincrement=True),
+    Column("order_id", Integer, nullable=False),
+    Column("action", String(50), nullable=False),
+    Column("recipient", String(255)),
+    Column("email_subject", String(500)),
+    Column("email_content", Text, nullable=False),
+    Column("status", String(30), nullable=False),
+    Column("created_at", DateTime, nullable=False),
+)
+_database_ready = False
 
 ORDER_FIELDS = [
     "order_id",
@@ -54,6 +98,7 @@ PASSWORD_RESET_FIELDS = [
 ]
 
 _csv_lock = threading.RLock()
+_database_init_lock = threading.Lock()
 
 
 def _is_dir_writable(directory: str) -> bool:
@@ -93,10 +138,14 @@ def _resolve_csv_path(env_key: str, default_filename: str) -> str:
 
 
 def get_orders_csv_path() -> str:
+    if _database_engine is None and _is_serverless_readonly():
+        raise RuntimeError("DATABASE_URL is required for persistent order storage on serverless deployments")
     return _resolve_csv_path("ORDERS_CSV_PATH", "orders_test_1000.csv")
 
 
 def get_order_logs_csv_path() -> str:
+    if _database_engine is None and _is_serverless_readonly():
+        raise RuntimeError("DATABASE_URL is required for persistent order storage on serverless deployments")
     return _resolve_csv_path("ORDER_LOGS_CSV_PATH", "order_logs.csv")
 
 
@@ -106,6 +155,14 @@ def get_users_csv_path() -> str:
 
 def get_password_resets_csv_path() -> str:
     return _resolve_csv_path("PASSWORD_RESETS_CSV_PATH", "password_resets.csv")
+
+
+def get_storage_backend() -> str:
+    if _database_engine is not None:
+        return "PostgreSQL"
+    if _is_serverless_readonly():
+        return "CSV (temporary; configure DATABASE_URL for persistent storage)"
+    return f"CSV ({os.path.basename(get_orders_csv_path())})"
 
 
 def _ensure_csv_file(path: str, fieldnames: List[str]) -> None:
@@ -169,6 +226,67 @@ def _parse_order_log(row: Dict[str, str]) -> Dict[str, object]:
     }
 
 
+def _to_datetime(value: object) -> datetime:
+    if isinstance(value, datetime):
+        return value
+    if not value:
+        return datetime.now()
+    try:
+        return datetime.fromisoformat(str(value))
+    except ValueError:
+        return datetime.strptime(str(value), DATETIME_FMT)
+
+
+def _seed_database(connection) -> None:
+    if connection.scalar(select(func.count()).select_from(_database_orders)) == 0:
+        order_rows = _read_rows(get_orders_csv_path(), ORDER_FIELDS)
+        if order_rows:
+            orders = []
+            for row in order_rows:
+                order = _parse_order(row)
+                order["created_at"] = _to_datetime(order["created_at"])
+                order["updated_at"] = _to_datetime(order["updated_at"])
+                orders.append(order)
+            connection.execute(_database_orders.insert(), orders)
+
+    if connection.scalar(select(func.count()).select_from(_database_order_logs)) == 0:
+        log_rows = _read_rows(get_order_logs_csv_path(), ORDER_LOG_FIELDS)
+        if log_rows:
+            logs = []
+            for row in log_rows:
+                log = _parse_order_log(row)
+                log["created_at"] = _to_datetime(log["created_at"])
+                logs.append(log)
+            connection.execute(_database_order_logs.insert(), logs)
+
+
+def _ensure_database() -> None:
+    global _database_ready
+    if _database_engine is None or _database_ready:
+        return
+
+    with _database_init_lock:
+        if _database_ready:
+            return
+        _database_metadata.create_all(_database_engine)
+        with _database_engine.begin() as connection:
+            if _database_engine.dialect.name == "postgresql":
+                connection.execute(text("SELECT pg_advisory_xact_lock(867530900)"))
+            _seed_database(connection)
+            if _database_engine.dialect.name == "postgresql":
+                connection.execute(text(
+                    "SELECT setval(pg_get_serial_sequence('orders', 'order_id'), "
+                    "GREATEST(COALESCE((SELECT MAX(order_id) FROM orders), 1), 1), "
+                    "EXISTS(SELECT 1 FROM orders))"
+                ))
+                connection.execute(text(
+                    "SELECT setval(pg_get_serial_sequence('order_logs', 'log_id'), "
+                    "GREATEST(COALESCE((SELECT MAX(log_id) FROM order_logs), 1), 1), "
+                    "EXISTS(SELECT 1 FROM order_logs))"
+                ))
+        _database_ready = True
+
+
 def list_orders(
     priority: Optional[str] = None,
     status: Optional[str] = None,
@@ -178,8 +296,14 @@ def list_orders(
     sort_by: str = "order_id",
     sort_dir: str = "desc",
 ) -> List[Dict[str, object]]:
-    with _csv_lock:
-        orders = [_parse_order(r) for r in _read_rows(get_orders_csv_path(), ORDER_FIELDS)]
+    if _database_engine is not None:
+        _ensure_database()
+        with _database_engine.connect() as connection:
+            rows = connection.execute(select(_database_orders)).mappings().all()
+        orders = [_parse_order(dict(row)) for row in rows]
+    else:
+        with _csv_lock:
+            orders = [_parse_order(r) for r in _read_rows(get_orders_csv_path(), ORDER_FIELDS)]
 
     if priority:
         orders = [o for o in orders if o["priority"] == priority]
@@ -215,6 +339,14 @@ def list_orders(
 
 
 def get_order(order_id: int) -> Optional[Dict[str, object]]:
+    if _database_engine is not None:
+        _ensure_database()
+        with _database_engine.connect() as connection:
+            row = connection.execute(
+                select(_database_orders).where(_database_orders.c.order_id == order_id)
+            ).mappings().first()
+        return _parse_order(dict(row)) if row else None
+
     with _csv_lock:
         for row in _read_rows(get_orders_csv_path(), ORDER_FIELDS):
             if int(row["order_id"]) == order_id:
@@ -228,6 +360,24 @@ def create_order(
     priority: str,
     status: str = "Pending",
 ) -> Dict[str, object]:
+    if _database_engine is not None:
+        _ensure_database()
+        now = datetime.now()
+        with _database_engine.begin() as connection:
+            row = connection.execute(
+                _database_orders.insert()
+                .values(
+                    customer_name=customer_name,
+                    product_description=product_description,
+                    priority=priority,
+                    status=status,
+                    created_at=now,
+                    updated_at=now,
+                )
+                .returning(_database_orders)
+            ).mappings().one()
+        return _parse_order(dict(row))
+
     now_str = datetime.now().strftime(DATETIME_FMT)
     with _csv_lock:
         path = get_orders_csv_path()
@@ -254,6 +404,32 @@ def update_order(
     priority: Optional[str] = None,
     status: Optional[str] = None,
 ) -> Optional[Dict[str, object]]:
+    if _database_engine is not None:
+        _ensure_database()
+        values = {
+            key: value
+            for key, value in {
+                "customer_name": customer_name,
+                "product_description": product_description,
+                "priority": priority,
+                "status": status,
+            }.items()
+            if value is not None
+        }
+        values["updated_at"] = datetime.now()
+        with _database_engine.begin() as connection:
+            result = connection.execute(
+                update(_database_orders)
+                .where(_database_orders.c.order_id == order_id)
+                .values(**values)
+            )
+            if not result.rowcount:
+                return None
+            row = connection.execute(
+                select(_database_orders).where(_database_orders.c.order_id == order_id)
+            ).mappings().one()
+        return _parse_order(dict(row))
+
     now_str = datetime.now().strftime(DATETIME_FMT)
     with _csv_lock:
         path = get_orders_csv_path()
@@ -281,6 +457,17 @@ def update_order(
 
 
 def delete_order(order_id: int) -> bool:
+    if _database_engine is not None:
+        _ensure_database()
+        with _database_engine.begin() as connection:
+            connection.execute(
+                delete(_database_order_logs).where(_database_order_logs.c.order_id == order_id)
+            )
+            result = connection.execute(
+                delete(_database_orders).where(_database_orders.c.order_id == order_id)
+            )
+        return bool(result.rowcount)
+
     with _csv_lock:
         orders_path = get_orders_csv_path()
         rows = _read_rows(orders_path, ORDER_FIELDS)
@@ -306,6 +493,24 @@ def create_order_log(
     email_subject: Optional[str] = None,
     status: str = "SENT",
 ) -> Dict[str, object]:
+    if _database_engine is not None:
+        _ensure_database()
+        with _database_engine.begin() as connection:
+            row = connection.execute(
+                _database_order_logs.insert()
+                .values(
+                    order_id=order_id,
+                    action=action,
+                    recipient=recipient,
+                    email_subject=email_subject,
+                    email_content=email_content,
+                    status=status,
+                    created_at=datetime.now(),
+                )
+                .returning(_database_order_logs)
+            ).mappings().one()
+        return _parse_order_log(dict(row))
+
     now_str = datetime.now().strftime(DATETIME_FMT)
     with _csv_lock:
         path = get_order_logs_csv_path()
@@ -327,6 +532,16 @@ def create_order_log(
 
 
 def list_order_logs(order_id: int) -> List[Dict[str, object]]:
+    if _database_engine is not None:
+        _ensure_database()
+        with _database_engine.connect() as connection:
+            rows = connection.execute(
+                select(_database_order_logs)
+                .where(_database_order_logs.c.order_id == order_id)
+                .order_by(_database_order_logs.c.log_id.desc())
+            ).mappings().all()
+        return [_parse_order_log(dict(row)) for row in rows]
+
     with _csv_lock:
         logs = [
             _parse_order_log(r)
@@ -338,6 +553,16 @@ def list_order_logs(order_id: int) -> List[Dict[str, object]]:
 
 
 def list_all_logs(limit: int = 50) -> List[Dict[str, object]]:
+    if _database_engine is not None:
+        _ensure_database()
+        with _database_engine.connect() as connection:
+            rows = connection.execute(
+                select(_database_order_logs)
+                .order_by(_database_order_logs.c.log_id.desc())
+                .limit(limit)
+            ).mappings().all()
+        return [_parse_order_log(dict(row)) for row in rows]
+
     with _csv_lock:
         logs = [_parse_order_log(r) for r in _read_rows(get_order_logs_csv_path(), ORDER_LOG_FIELDS)]
     logs.sort(key=lambda l: int(l["log_id"]), reverse=True)
