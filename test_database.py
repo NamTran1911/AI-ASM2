@@ -6,7 +6,6 @@ from unittest.mock import patch
 from sqlalchemy import create_engine
 
 from app import database
-from app import main
 
 
 class PersistentOrderStorageTests(unittest.TestCase):
@@ -104,14 +103,28 @@ class PersistentOrderStorageTests(unittest.TestCase):
                         orders = database.list_orders()
                         self.assertEqual(len(orders), 1)
                         self.assertEqual(orders[0]["order_id"], 7)
-                        self.assertFalse(database.has_persistent_order_storage())
 
-    def test_serverless_write_guard_returns_service_unavailable(self):
-        with patch.object(database, "_database_engine", None):
-            with patch.object(database, "_is_serverless_readonly", return_value=True):
-                with self.assertRaises(main.HTTPException) as error:
-                    main._require_order_storage()
-                self.assertEqual(error.exception.status_code, 503)
+    def test_serverless_csv_demo_mode_allows_temporary_crud(self):
+        with tempfile.TemporaryDirectory(prefix="orderai_serverless_demo_") as temp_dir:
+            orders_path = str(Path(temp_dir) / "orders.csv")
+            database._ensure_csv_file(orders_path, database.ORDER_FIELDS)
+            with patch.object(database, "_database_engine", None):
+                with patch.object(database, "_is_serverless_readonly", return_value=True):
+                    with patch.object(database, "_resolve_csv_path", return_value=orders_path):
+                        created = database.create_order(
+                            customer_name="Demo Test",
+                            product_description="Temporary serverless record",
+                            priority="High",
+                        )
+                        updated = database.update_order(
+                            order_id=int(created["order_id"]),
+                            status="Completed",
+                        )
+                        reloaded = database.get_order(int(created["order_id"]))
+                        self.assertIsNotNone(updated)
+                        self.assertIsNotNone(reloaded)
+                        self.assertEqual(reloaded["status"], "Completed")
+                        self.assertTrue(database.get_storage_backend().startswith("CSV (temporary"))
 
 
 if __name__ == "__main__":

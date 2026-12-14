@@ -161,10 +161,6 @@ def get_storage_backend() -> str:
     return f"CSV ({os.path.basename(get_orders_csv_path())})"
 
 
-def has_persistent_order_storage() -> bool:
-    return _database_engine is not None or not _is_serverless_readonly()
-
-
 def _ensure_csv_file(path: str, fieldnames: List[str]) -> None:
     if os.path.exists(path):
         return

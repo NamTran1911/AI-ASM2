@@ -213,14 +213,6 @@ async def logout(response: Response):
 
 # ==================== ORDERS & FILTERING ====================
 
-def _require_order_storage() -> None:
-    if not database.has_persistent_order_storage():
-        raise HTTPException(
-            status_code=503,
-            detail="Cần cấu hình DATABASE_URL để tạo, sửa hoặc xóa đơn hàng trên môi trường serverless.",
-        )
-
-
 @app.get("/api/orders", response_model=List[OrderOut], dependencies=[Depends(auth.get_current_user)])
 async def get_orders(
     priority: Optional[str] = None,
@@ -315,7 +307,6 @@ async def get_order_detail(order_id: int):
 
 @app.post("/api/orders", response_model=OrderOut, status_code=201, dependencies=[Depends(auth.get_current_user)])
 async def create_order(order_in: OrderCreate, background_tasks: BackgroundTasks):
-    _require_order_storage()
     priority = order_in.priority
     if priority not in ("High", "Medium", "Low"):
         priority = ml.predict_priority(order_in.product_description)["priority"]
@@ -340,7 +331,6 @@ async def create_order(order_in: OrderCreate, background_tasks: BackgroundTasks)
 
 @app.put("/api/orders/{order_id}", response_model=OrderOut, dependencies=[Depends(auth.get_current_user)])
 async def update_order(order_id: int, order_in: OrderUpdate, background_tasks: BackgroundTasks):
-    _require_order_storage()
     existing = database.get_order(order_id)
     if not existing:
         raise HTTPException(status_code=404, detail="Không tìm thấy đơn hàng")
@@ -367,7 +357,6 @@ async def update_order(order_id: int, order_in: OrderUpdate, background_tasks: B
 
 @app.delete("/api/orders/{order_id}", dependencies=[Depends(auth.get_current_user)])
 async def delete_order(order_id: int):
-    _require_order_storage()
     if not database.delete_order(order_id):
         raise HTTPException(status_code=404, detail="Không tìm thấy đơn hàng")
     return {"message": "Đã xóa đơn hàng"}
@@ -375,7 +364,6 @@ async def delete_order(order_id: int):
 
 @app.post("/api/orders/{order_id}/trigger-email", dependencies=[Depends(auth.get_current_user)])
 async def trigger_email(order_id: int, background_tasks: BackgroundTasks):
-    _require_order_storage()
     order = database.get_order(order_id)
     if not order:
         raise HTTPException(status_code=404, detail="Không tìm thấy đơn hàng")
