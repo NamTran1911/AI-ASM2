@@ -6,6 +6,7 @@ from unittest.mock import patch
 from sqlalchemy import create_engine
 
 from app import database
+from app import main
 
 
 class PersistentOrderStorageTests(unittest.TestCase):
@@ -79,11 +80,38 @@ class PersistentOrderStorageTests(unittest.TestCase):
                     self.assertIsNotNone(reloaded)
                     self.assertEqual(reloaded["status"], "Completed")
 
-    def test_serverless_requires_configured_persistent_storage(self):
+    def test_serverless_can_read_seed_csv_without_database(self):
+        with tempfile.TemporaryDirectory(prefix="orderai_serverless_read_test_") as temp_dir:
+            orders_path = str(Path(temp_dir) / "orders.csv")
+            database._write_rows(
+                orders_path,
+                database.ORDER_FIELDS,
+                [
+                    {
+                        "order_id": 7,
+                        "customer_name": "Seed Data",
+                        "product_description": "Initial order",
+                        "priority": "Medium",
+                        "status": "Pending",
+                        "created_at": "2026-01-01 10:00:00",
+                        "updated_at": "2026-01-01 10:00:00",
+                    }
+                ],
+            )
+            with patch.object(database, "_database_engine", None):
+                with patch.object(database, "_is_serverless_readonly", return_value=True):
+                    with patch.object(database, "_resolve_csv_path", return_value=orders_path):
+                        orders = database.list_orders()
+                        self.assertEqual(len(orders), 1)
+                        self.assertEqual(orders[0]["order_id"], 7)
+                        self.assertFalse(database.has_persistent_order_storage())
+
+    def test_serverless_write_guard_returns_service_unavailable(self):
         with patch.object(database, "_database_engine", None):
             with patch.object(database, "_is_serverless_readonly", return_value=True):
-                with self.assertRaisesRegex(RuntimeError, "DATABASE_URL is required"):
-                    database.get_orders_csv_path()
+                with self.assertRaises(main.HTTPException) as error:
+                    main._require_order_storage()
+                self.assertEqual(error.exception.status_code, 503)
 
 
 if __name__ == "__main__":

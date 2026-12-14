@@ -138,14 +138,10 @@ def _resolve_csv_path(env_key: str, default_filename: str) -> str:
 
 
 def get_orders_csv_path() -> str:
-    if _database_engine is None and _is_serverless_readonly():
-        raise RuntimeError("DATABASE_URL is required for persistent order storage on serverless deployments")
     return _resolve_csv_path("ORDERS_CSV_PATH", "orders_test_1000.csv")
 
 
 def get_order_logs_csv_path() -> str:
-    if _database_engine is None and _is_serverless_readonly():
-        raise RuntimeError("DATABASE_URL is required for persistent order storage on serverless deployments")
     return _resolve_csv_path("ORDER_LOGS_CSV_PATH", "order_logs.csv")
 
 
@@ -163,6 +159,10 @@ def get_storage_backend() -> str:
     if _is_serverless_readonly():
         return "CSV (temporary; configure DATABASE_URL for persistent storage)"
     return f"CSV ({os.path.basename(get_orders_csv_path())})"
+
+
+def has_persistent_order_storage() -> bool:
+    return _database_engine is not None or not _is_serverless_readonly()
 
 
 def _ensure_csv_file(path: str, fieldnames: List[str]) -> None:

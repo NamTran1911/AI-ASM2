@@ -61,9 +61,9 @@ Vercel dùng filesystem tạm cho dữ liệu runtime, vì vậy không dùng CS
 DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/DATABASE?sslmode=require
 ```
 
-Khi có `DATABASE_URL`, ứng dụng tự tạo bảng `orders` và `order_logs` rồi nhập dữ liệu CSV ban đầu nếu các bảng còn trống. Nếu không cấu hình biến này trên môi trường serverless, endpoint health sẽ cảnh báo và API đơn hàng từ chối đọc/ghi thay vì báo thành công với dữ liệu tạm thời.
+Khi có `DATABASE_URL`, ứng dụng tự tạo bảng `orders` và `order_logs` rồi nhập dữ liệu CSV ban đầu nếu các bảng còn trống. Nếu không cấu hình biến này trên môi trường serverless, endpoint health sẽ cảnh báo; ứng dụng vẫn đọc được dữ liệu CSV ban đầu, nhưng API tạo/sửa/xóa đơn sẽ trả lỗi 503 để tránh báo thành công với dữ liệu tạm thời.
 
-5. Chạy test:
+Chạy test:
 
    ```bash
    python -m unittest test_database test_ml
