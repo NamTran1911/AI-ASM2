@@ -306,13 +306,19 @@ input:focus, select:focus, textarea:focus {
 .app-shell { display: flex; min-height: 100vh; }
 
 .sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
     width: 256px;
+    height: 100vh;
     background: var(--surface);
     border-right: 1px solid var(--border);
     display: flex;
     flex-direction: column;
     padding: 18px 14px;
     flex-shrink: 0;
+    overflow-y: auto;
 }
 
 .sidebar-header { padding: 4px 6px 20px; }
@@ -368,7 +374,7 @@ input:focus, select:focus, textarea:focus {
 .user-name { font-size: 13px; font-weight: 700; }
 .user-role { font-size: 11px; color: var(--text-muted); text-transform: uppercase; }
 
-.main-area { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.main-area { flex: 1; display: flex; flex-direction: column; min-width: 0; margin-left: 256px; }
 
 .topbar {
     height: 62px;
@@ -637,10 +643,12 @@ tbody tr:hover { background: var(--surface-2); }
         left: -260px;
         top: 0;
         bottom: 0;
+        height: auto;
         z-index: 900;
         transition: left 0.2s;
     }
     .sidebar.open { left: 0; }
+    .main-area { margin-left: 0; }
     .mobile-only { display: inline-flex; }
 }
 
