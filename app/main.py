@@ -309,7 +309,7 @@ async def get_order_detail(order_id: int):
 async def create_order(order_in: OrderCreate, background_tasks: BackgroundTasks):
     priority = order_in.priority
     if priority not in ("High", "Medium", "Low"):
-        priority = (await ml.predict_priority(order_in.product_description))["priority"]
+        priority = ml.predict_priority(order_in.product_description)["priority"]
 
     new_order = database.create_order(
         customer_name=order_in.customer_name.strip(),
@@ -391,7 +391,7 @@ async def get_all_logs(limit: int = Query(100, ge=1, le=500)):
 
 @app.post("/api/orders/predict", dependencies=[Depends(auth.get_current_user)])
 async def predict_order_api(data: PredictRequest):
-    return await ml.predict_priority(data.product_description)
+    return ml.predict_priority(data.product_description)
 
 
 @app.post("/api/orders/predict-batch", dependencies=[Depends(auth.get_current_user)])
